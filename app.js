@@ -1,47 +1,103 @@
 'use strict'
 const $=id=>document.getElementById(id), video=document.querySelector('video')
-const groups={base:['石番号','調査日','現場名','調査者'],size:['高さ','幅','奥行'],geo:['勾配','安定度','標高','路面','水平距離','落石高さ'],obs:['石種','形状','周辺状況','所見']}
-const fields=Object.values(groups).flat(), en=['石番号',...groups.size,...groups.geo.slice(0,4)]
+const groups={setting:['現場名'],base:['石番号','調査日'],location:['緯度','経度','標高'],size:['高さ','幅','奥行'],geo:['勾配'],work:['予防工'],dimensions:['予防高高さ','予防高幅'],obs:['所見']}
+const fields=Object.values(groups).flat().slice(1), en=['石番号',...groups.size,'勾配','安定度','標高','路面']
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
-let db,current,rows=[],urls=[],speech,busy=false,token=0
+let db,current,rows=[],all=[],site='',urls=[],speech,busy=false,token=0,gpsId=0
 const say=s=>$('status').textContent=s
-const numeric=k=>[...groups.size,...groups.geo,'石番号'].includes(k)&&k!=='安定度'
-for(const [group,keys] of Object.entries(groups)){
- for(const k of keys){
- const unit=k==='勾配'?'°':numeric(k)&&k!=='石番号'?'m':''
- const l=document.createElement('label')
- if(['周辺状況','所見'].includes(k))l.className='wide'
- l.innerHTML=k+(unit?'（'+unit+'）':'')+'<div>'+(l.className?'<textarea rows="2"></textarea>':'<input type="'+(k==='調査日'?'date':'text')+'">')+'</div>'
+const numeric=k=>!['現場名','調査日','予防工','所見'].includes(k)
+for(const [group,keys] of Object.entries(groups))for(const k of keys){
+ const unit=k==='勾配'?'（°）':numeric(k)&&!['石番号','緯度','経度'].includes(k)?'（m）':''
+ const l=document.createElement('div')
+ l.className='field'+(['標高','勾配'].includes(k)?' wide':'')
+ l.innerHTML='<label for="'+k+'">'+k.replace('予防高','')+unit+'</label><div>'+(k==='所見'?'<textarea rows="6"></textarea>':'<input type="'+(k==='調査日'?'date':'text')+'">')+'</div>'
  $(group).append(l)
  const input=l.querySelector('input,textarea');input.id=k
- if(k==='安定度'){input.inputMode='numeric';input.placeholder='1〜5'}
  if(numeric(k))input.inputMode=k==='石番号'?'numeric':'decimal'
- input.oninput=()=>{current[k]=input.value.normalize('NFKC').trim();save()}
+ if(k==='標高')input.placeholder='GPSで取得／手入力も可'
+ if(k!=='現場名')input.oninput=()=>{
+  if(group==='location')resetGPS()
+  current[k]=numeric(k)?input.value.normalize('NFKC').trim():input.value
+  save()
+ }
  if(k==='調査日')continue
  const b=document.createElement('button');b.setAttribute('aria-label',k+'を音声入力')
  b.innerHTML='<svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M9 22h6"/></svg>'
  b.onclick=()=>dictate(k,b);input.after(b)
- }}
+}
+const grades=[
+ ['木で停止','完全に分離','近い将来必ず滑落すると考えられるもの'],
+ ['急崖上で停止、または完全露出','下部の侵食が進行','時期は予測できないが、いずれ滑落すると考えられるもの'],
+ ['下部やや緩傾斜または2/3以上露出','不安定な形状','滑落する可能性が大きい'],
+ ['下部に平坦面あり、または2/3～1/2程度露出','亀裂が発達','滑落する可能性がある'],
+ ['平坦面で停止、または1/2以下露出','ほぼ健全','滑落の可能性がほとんどない']
+]
+function renderGrades(){
+ const floating=current.形状==='浮石'
+ $('grades').replaceChildren()
+ grades.forEach((g,i)=>{
+  const l=document.createElement('label')
+  l.innerHTML='<input type="radio" name="grade" value="'+(i+1)+'"><span><b>'+(i+1)+'：'+g[+floating]+'</b><em>'+g[2]+'</em></span><i style="background-position:'+(floating?'right':'left')+' '+i*25+'%"></i>'
+  l.firstChild.checked=+current.安定度===i+1
+  l.firstChild.onchange=()=>{current.安定度=String(i+1);save()}
+  $('grades').append(l)
+ })
+}
+$('形状').onchange=()=>{current.形状=$('形状').value;current.安定度='';renderGrades();save()}
+$('clearGrade').onclick=()=>{current.安定度='';renderGrades();save()}
+function resetGPS(){
+ gpsId++;$('gps').disabled=false;$('accuracy').textContent=''
+}
+$('gps').onclick=()=>{
+ if(!navigator.geolocation)return $('accuracy').textContent='位置情報が使えません。手入力してください。'
+ const id=++gpsId
+ $('gps').disabled=true;$('accuracy').textContent='現在地を取得中…'
+ function finish(msg){$('gps').disabled=false;$('accuracy').textContent=msg}
+ navigator.geolocation.getCurrentPosition(({coords:c})=>{
+  if(id!==gpsId)return
+  const alt=Number.isFinite(c.altitude)
+  for(const [k,v] of [['緯度',c.latitude.toFixed(6)],['経度',c.longitude.toFixed(6)],['標高',alt?c.altitude.toFixed(1):current.標高||'']])current[k]=$(k).value=v
+  finish('水平精度 約'+Math.round(c.accuracy)+' m'+(alt?'':'。標高は未取得です。手入力値をご確認ください。'));save()
+ },e=>{if(id===gpsId)finish(e.code===1?'位置情報の利用を許可するか、手入力してください。':'現在地を取得できません。再試行または手入力してください。')},{enableHighAccuracy:true,timeout:15000,maximumAge:0})
+}
+function cancelVoice(){
+ const prev=speech;speech=null;prev?.abort()
+ document.querySelector('.live')?.classList.remove('live');$('voice').hidden=true
+}
+$('dismiss').onclick=cancelVoice
 function dictate(k,b){
  if(speech){speech.stop();return}
- const SR=window.SpeechRecognition||window.webkitSpeechRecognition
- const fallback=()=>{say('キーボードのマイクをご利用ください');$(k).focus()}
- if(!SR)return fallback()
- const id=current.id
+ const input=$(k),SR=window.SpeechRecognition||window.webkitSpeechRecognition
+ const hint=msg=>{$('voice').hidden=false;$('voice').firstElementChild.textContent=msg}
+ $('keyboard').onclick=()=>{
+  cancelVoice()
+  const mode=input.inputMode;input.inputMode='text';input.focus()
+  input.addEventListener('blur',()=>input.inputMode=mode,{once:true})
+  hint('キーボードのマイクを押して話してください。')
+ }
+ const fail=msg=>hint(msg+'「キーボード入力」から標準マイクも使えます。')
+ if(!SR)return fail('このブラウザでは音声認識を使えません。')
+ let result=false
  try{
- const r=speech=new SR();r.lang='ja-JP'
- r.onresult=e=>{
- if(current.id!==id)return
- let v=e.results[0][0].transcript.normalize('NFKC').trim()
- if(numeric(k)){
- v=v.replace(/メートル|度|°|m|。/g,'').replace(/点|てん/g,'.').replace(/\s/g,'')
- if(!/^-?\d+(\.\d+)?$/.test(v))return say('数値を確認してください　'+v)
- }
- $(k).value=(['所見','周辺状況'].includes(k)?$(k).value:'')+v;$(k).oninput()
- }
- r.onerror=fallback;r.onend=()=>{b.classList.remove('live');speech=null;if($('status').textContent.includes('聞き取り'))say('音声入力終了')}
- r.start();b.classList.add('live');say(k+'を聞き取り中　再タップで停止')
- }catch{speech=null;fallback()}
+  const r=speech=new SR();r.lang='ja-JP';r.interimResults=true
+  const timer=setTimeout(()=>{if(speech===r){cancelVoice();fail('音声認識が応答しません。')}},30000)
+  function done(){clearTimeout(timer);if(speech===r){speech=null;b.classList.remove('live')}}
+  r.onresult=e=>{
+   if(speech!==r)return
+   const last=e.results[e.resultIndex||0]
+   let v=last[0].transcript.normalize('NFKC').trim()
+   if(last.isFinal===false)return hint('認識中　'+v)
+   result=true
+   if(numeric(k)){
+    v=v.replace(/メートル|度|°|m|。|\s/g,'').replace(/点|てん/g,'.').replace(/^マイナス/,'-').replace(/[〇零一二三四五六七八九]/g,x=>String(Math.max(0,'〇零一二三四五六七八九'.indexOf(x)-1)))
+    if(!/^-?\d+(\.\d+)?$/.test(v))return fail('数値を確認してください　'+v+'。')
+   }
+   input.value=(k==='所見'?input.value:'')+v;input.dispatchEvent(new Event('input'));$('voice').hidden=true
+  }
+  r.onerror=e=>{if(speech!==r)return;done();fail(({'not-allowed':'マイク・音声認識の許可をご確認ください。','no-speech':'声を検出できません。','network':'通信を確認してください。','audio-capture':'マイクを利用できません。'})[e.error]||'音声認識を開始できません。')}
+  r.onend=()=>{if(speech!==r)return;done();if(!result)fail('聞き取れませんでした。')}
+  b.classList.add('live');hint(k+'を聞き取り中。再タップで停止');r.start()
+ }catch{cancelVoice();fail('音声認識を利用できません。')}
 }
 function io(store,method,...args){
  return new Promise((ok,fail)=>{
@@ -58,20 +114,52 @@ async function save(){
  try{await io('rows','put',r);if(r===current)say(valid(r)?'✓ 端末に保存済み　・　全 '+rows.length+' 件':'石番号は重複のない正の整数にしてください');return true}
  catch{say('保存失敗　空き容量を確認してください');return false}
 }
+const siteKey='active-'+location.pathname.replace(/index\.html$/,'')
+function setup(){
+ cancelVoice();resetGPS();current=null;site='';rows=[]
+ $('active').hidden=$('survey').hidden=document.querySelector('footer').hidden=true
+ $('setup').hidden=false;$('sites').replaceChildren();$('start').disabled=false
+ $('notice').textContent=all.length?'保存した現場を再開':'現場名を入力して調査を開始してください。'
+ for(const name of new Set(all.map(r=>r.現場名))){
+  const b=document.createElement('button')
+  b.textContent=name+'　／ '+all.filter(r=>r.現場名===name&&filled(r)).length+' 件'
+  b.onclick=()=>start(name);$('sites').append(b)
+ }
+ window.scrollTo(0,0)
+}
+function start(name){
+ if(!name)return $('現場名').focus()
+ site=name;$('site').textContent=name;$('現場名').value=''
+ rows=all.filter(r=>r.現場名===name).sort((a,b)=>a.石番号-b.石番号)
+ try{localStorage.setItem(siteKey,name)}catch{}
+ $('setup').hidden=true;$('active').hidden=$('survey').hidden=document.querySelector('footer').hidden=false
+ if(rows.length)openRow(rows.at(-1));else create()
+}
+$('start').onclick=()=>start($('現場名').value.trim())
+$('end').onclick=async()=>{
+ if(busy||!confirm('調査を終了して現場設定に戻りますか？ 記録は端末に残り、後から再開・書き出しできます。'))return
+ if(await save()){try{localStorage.removeItem(siteKey)}catch{}setup()}
+}
 function openRow(r){
- speech?.abort()
- current=r;for(const k of fields)$(k).value=r[k]||''
+ cancelVoice();resetGPS()
+ current=r
+ for(const k of fields)$(k).value=r[k]??''
+ if(!['転石','浮石'].includes(r.形状)){
+  if(r.形状)r.旧形状=r.形状
+  r.形状=r.旧形状?'':'転石'
+ }
+ $('形状').value=r.形状;renderGrades()
  $('no').textContent='No. '+r.石番号
  say(valid(r)?'端末の記録　・　全 '+rows.length+' 件':'石番号を確認してください')
  gallery();window.scrollTo(0,0)
 }
 function create(){
  const n=Math.max(0,...rows.map(r=>valid(r)?+r.石番号:0))+1
- const r={id:crypto.randomUUID(),石番号:String(n),調査日:today(),現場名:current?.現場名||'',調査者:current?.調査者||'',pics:[]}
- rows.push(r);openRow(r);save()
+ const r={id:crypto.randomUUID(),石番号:String(n),調査日:today(),現場名:site,形状:'転石',pics:[]}
+ all.push(r);rows.push(r);openRow(r);save()
 }
-function filled(r){return r.pics.length||fields.slice(4).some(k=>r[k])}
-$('next').onclick=async()=>{if(busy||!valid(current))return say('処理中または石番号に誤りがあります');if(!filled(current))return say('写真、寸法、位置、観察記録のいずれかを入力してください');busy=true;try{if(await save())create()}finally{busy=false}}
+function filled(r){return r.pics.length||r.形状==='浮石'||r.安定度||fields.slice(2).some(k=>r[k])||r.旧形状||r.石種||r.周辺状況||r.水平距離||r.路面||r.落石高さ}
+$('next').onclick=async()=>{if(busy||!valid(current))return say('処理中または石番号に誤りがあります');if(!filled(current))return say('写真、寸法、位置、所見のいずれかを入力してください');busy=true;try{if(await save())create()}finally{busy=false}}
 $('show').onclick=()=>{
  if(busy)return
  $('list').replaceChildren()
@@ -148,7 +236,7 @@ function stop(){
 }
 $('shoot').onclick=async()=>{
  if(busy)return
- speech?.abort()
+ cancelVoice()
  const t=++token
  try{
  $('cam').showModal();count();$('snap').disabled=true
@@ -166,7 +254,7 @@ $('snap').onclick=async()=>{
  catch{alert('写真の保存に失敗しました。空き容量をご確認ください。')}
  finally{busy=$('snap').disabled=$('done').disabled=false}
 }
-$('out').onclick=()=>{if(!busy){$('total').textContent=rows.length+' 件　 /　写真 '+rows.reduce((n,r)=>n+r.pics.length,0)+' 枚';$('export').showModal()}}
+$('out').onclick=()=>{if(!busy){$('total').textContent=site+'　'+rows.filter(filled).length+' 件　 /　写真 '+rows.reduce((n,r)=>n+r.pics.length,0)+' 枚';$('export').showModal()}}
 function csv(data,keys){
  const quote=v=>{let s=String(v??'');if(/^[=+@-]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
  return '\ufeff'+[keys,...data.map(r=>keys.map(k=>r[k]))].map(a=>a.map(quote).join(',')).join('\r\n')
@@ -181,17 +269,19 @@ for(const mode of ['zip','single','csv'])$(mode).onclick=async()=>{
  $('export').oncancel=e=>e.preventDefault()
  $('export').querySelectorAll('button').forEach(b=>b.disabled=true)
  try{
- const z=new JSZip()
- z.file('EN表_入力用.csv',csv(data,en));z.file('EN表_水平距離.csv',csv(data,['石番号','水平距離']))
- z.file('落石調査票_入力用.csv',csv(data,fields))
+ const folder=site.replace(/[\\/:*?"<>|\x00-\x1F]/g,'_').replace(/[. ]+$/,'')||'現場'
+ const archive=new JSZip(),z=archive.folder(folder)
+ z.file('EN表_入力用.csv',csv(data,en))
+ if(data.some(r=>r.水平距離))z.file('EN表_水平距離.csv',csv(data,['石番号','水平距離']))
+ z.file('落石調査票_入力用.csv',csv(data,['現場名',...groups.base,'形状',...groups.location,...groups.size,'勾配','安定度','予防工',...groups.dimensions,'所見']))
  z.file('記録.json',JSON.stringify(data.map(({pics,...r})=>({...r,写真枚数:pics.length})),null,2))
  if(mode!=='csv')for(const r of data)for(const [i,id] of r.pics.entries()){
  const blob=await io('pics','get',id);if(!blob)throw Error()
  z.file('写真まとめ/'+r.石番号+'-'+(i+1)+'.jpg',await blob.arrayBuffer())
  }
  const a=document.createElement('a')
- const blob=await z.generateAsync({type:'blob'},p=>$('total').textContent='作成中 '+Math.floor(p.percent)+'%')
- a.download='岩録_'+today()+'_'+data[0].石番号+'-'+data.at(-1).石番号+'_'+Date.now()+'.zip'
+ const blob=await archive.generateAsync({type:'blob'},p=>$('total').textContent='作成中 '+Math.floor(p.percent)+'%')
+ a.download=folder+'_岩録_'+today()+'_'+data[0].石番号+'-'+data.at(-1).石番号+'_'+Date.now()+'.zip'
  const download=()=>{
  a.href=URL.createObjectURL(blob)
  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
@@ -211,6 +301,11 @@ const scope=location.pathname.endsWith('/')?location.pathname:location.pathname.
 const base=scope||'/'
 const req=indexedDB.open('iwaroku-'+base,1)
 req.onupgradeneeded=()=>{req.result.createObjectStore('rows',{keyPath:'id'});req.result.createObjectStore('pics')}
-req.onerror=()=>say('保存領域を開けません。通常ブラウザで開いてください')
+req.onerror=()=>$('notice').textContent=('保存領域を開けません。通常ブラウザで開いてください')
 if(location.protocol==='https:'&&'serviceWorker' in navigator)navigator.serviceWorker.register(base+'sw.js',{scope:base}).catch(()=>say('オフライン準備に失敗しました'))
-req.onsuccess=async()=>{db=req.result;rows=await io('rows','getAll');rows.sort((a,b)=>a.石番号-b.石番号);if(rows.length)openRow(rows.at(-1));else create()}
+req.onsuccess=async()=>{
+ db=req.result;all=await io('rows','getAll')
+ for(const r of all)r.現場名=r.現場名?.trim()||'旧記録（現場未設定）'
+ setup()
+ try{const name=localStorage.getItem(siteKey);if(all.some(r=>r.現場名===name))start(name)}catch{}
+}

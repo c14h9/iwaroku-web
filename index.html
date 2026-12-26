@@ -3,19 +3,23 @@
 <link rel="stylesheet" href="style.css">
 <main>
 <header><svg viewBox="0 0 320 155"><defs><path id="ridge" d="M0 150L67 111 92 116 161 29 201 68 226 49 320 116" fill="none" stroke="#99CEAA" stroke-width="1.3"/></defs><g opacity=".6"><use href="#ridge"/><use href="#ridge" y="9"/><use href="#ridge" y="18"/><use href="#ridge" y="27"/><use href="#ridge" y="36"/><use href="#ridge" y="45"/><use href="#ridge" y="54"/><use href="#ridge" y="63"/><use href="#ridge" y="72"/></g><circle fill="#dcfa91" cx="161" cy="29" r="5"/></svg>
-<small>FIELD LOG　/　試用版</small><h1>岩録 ｜ 落石調査</h1>
-<div class="row"><b id="no"></b><button id="show">記録一覧</button></div></header>
-<article>
-<section><h2><span>01</span>調査地点</h2><div class="grid" id="base"></div></section>
+<small>FIELD LOG　/　試用版 4</small><h1>岩録 ｜ 落石調査</h1>
+<div id="active" hidden><div class="row"><strong id="site"></strong><button id="end">調査終了</button></div><div class="row"><b id="no"></b><button id="show">記録一覧</button></div></div></header>
+<article id="setup"><section><h2>現場設定</h2><div id="setting"></div><button id="start" class="primary" disabled>調査を開始</button><p id="notice">保存済みの現場を確認中…</p><div id="sites"></div></section></article>
+<article id="survey" hidden>
+<section><h2><span>01</span>調査地点</h2><div class="grid" id="base"></div>
+<label>形状<select id="形状"><option>転石</option><option>浮石</option></select></label>
+<h3>位置（GPS）</h3><div class="grid" id="location"></div>
+<p id="accuracy" role="status"></p><button id="gps">現在地を取得（緯度・経度・標高）</button></section>
 <section><h2><span>02</span>現地写真 <b id="count"></b></h2><div class="row"><button class="primary" id="shoot"><svg viewBox="0 0 24 24"><path d="M3 7h5l2-3h4l2 3h5v13H3z"/><circle cx="12" cy="13" r="4"/></svg>連続撮影</button><label class="btn">写真を追加<input hidden id="files" type="file" accept="image/*" multiple></label></div><div id="photos"></div></section>
-<section><h2><span>03</span>石の寸法・位置</h2><div class="three" id="size"></div><div class="grid" id="geo" style="margin-top:12px"></div></section>
-<section><h2><span>04</span>観察記録</h2><div class="grid" id="obs"></div></section>
+<section><h2><span>03</span>石の諸元</h2><div class="three" id="size"></div><div class="grid" id="geo" style="margin-top:12px"></div><h3>安定度 <small>落石対策便覧 P59</small></h3><div id="grades" role="radiogroup" aria-label="安定度"></div><button id="clearGrade">安定度の選択を解除</button></section>
+<section><h2><span>04</span>所見</h2><div id="work"></div><h3>予防高寸法</h3><div class="grid" id="dimensions"></div><div id="obs"></div></section>
 <details><summary>写真サイズ・音声入力について</summary><p>JPGの保存サイズ（縦撮影時は縦横を入れ替え）</p><select id="limit"><option value="4608">WG-80 初期設定　4608 × 2592</option><option value="1280">調査表の作例　1280 × 960</option><option value="1600">軽量　長辺最大1600</option></select><p>固定サイズでは全景を残し、比率の違いは余白で調整します。元の画素数が少ないと拡大されます。大きな写真は少数ずつ書き出してください。</p><p>以後に追加する写真に適用。音声は端末の認識サービスに送信される場合があります。認識後は必ず値を確認してください。非対応時はキーボードのマイクをご利用ください。</p></details>
 </article></main>
-<footer><div><div id="status" role="status">準備中</div><div class="row"><button id="out">書き出し</button><button class="primary" id="next">保存して次の石へ　→</button></div></div></footer>
+<aside id="voice" hidden role="status"><span></span><button id="keyboard">キーボード入力</button><button id="dismiss">閉じる</button></aside><footer hidden><div><div id="status" role="status">準備中</div><div class="row"><button id="out">書き出し</button><button class="primary" id="next">保存して次の石へ　→</button></div></div></footer>
 <dialog id="cam"><div class="row"><b id="counter"></b><button id="done">撮影終了</button></div><div id="res"></div><video playsinline muted autoplay></video><button id="snap" aria-label="撮影"></button></dialog>
 <dialog id="records"><h2>記録一覧</h2><button onclick="this.closest('dialog').close()">閉じる</button><div id="list"></div></dialog>
 <dialog id="preview"><img alt="写真"><div class="row"><button id="remove">この写真を削除</button><button onclick="this.closest('dialog').close()">閉じる</button></div></dialog>
-<dialog id="export"><h2>調査データの書き出し</h2><p id="total"></p><p>調査票「入力用」とEN表の転記用CSV（仮の列順）、全項目JSON、写真まとめフォルダーをZIPに保存します。PC版の転記ツールで御社のExcelに反映できます。</p><button class="primary" id="zip">全件をZIP保存</button><div class="row"><button id="single">この石だけZIP</button><button id="csv">全件・写真なし</button></div><p>記録はこのブラウザ内のみで保管します。試用データでお試しください。画面を閉じる前に書き出して内容をご確認ください。</p><button onclick="this.closest('dialog').close()">閉じる</button></dialog>
+<dialog id="export"><h2>現場ごとの書き出し</h2><p id="total"></p><p>現場名のフォルダに記録.json、転記用CSVと写真まとめを保存します。未入力の石は全件出力から除きます。</p><button class="primary" id="zip">全件をZIP保存</button><div class="row"><button id="single">この石だけZIP</button><button id="csv">全件・写真なし</button></div><p>記録はこのブラウザ内のみで保管します。試用データでお試しください。画面を閉じる前に書き出して内容をご確認ください。</p><button onclick="this.closest('dialog').close()">閉じる</button></dialog>
 <dialog id="sharebox"><h2>ZIPの準備ができました</h2><p id="filename"></p><button id="share" class="primary">共有先を選ぶ</button><div class="row"><button id="download">端末に保存</button><button onclick="this.closest('dialog').close()">閉じる</button></div></dialog>
 <script src="jszip.min.js"></script><script src="app.js"></script></html>
