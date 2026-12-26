@@ -34,7 +34,7 @@ function renderGrades(){
  $('grades').replaceChildren()
  grades.forEach((g,i)=>{
   const l=document.createElement('label')
-  l.innerHTML='<input type="radio" name="grade" value="'+(i+1)+'"><span><b>'+(i+1)+'：'+g[+floating]+'</b><em>'+g[2]+'</em><i style="background-position:'+(floating?'right':'left')+' '+i*25+'%"></i></span>'
+  l.innerHTML='<input type="radio" name="grade" value="'+(i+1)+'"><span><b>'+(i+1)+'：'+g[+floating]+'</b><em>'+g[2]+'</em></span><i class="grade-illustration '+(floating?'floating':'rolling')+' g'+(i+1)+'"></i>'
   l.firstChild.checked=+current.安定度===i+1
   l.firstChild.onchange=()=>{current.安定度=String(i+1);save()}
   $('grades').append(l)

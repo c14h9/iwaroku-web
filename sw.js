@@ -1,4 +1,4 @@
-const cacheName='iwaroku-v4-'+self.registration.scope
+const cacheName='iwaroku-v5-'+self.registration.scope
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(['./','./index.html','./style.css','./app.js','./jszip.min.js','./stability.png']))))
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('iwaroku-')&&k.endsWith(self.registration.scope)&&k!==cacheName).map(k=>caches.delete(k)))).then(()=>self.clients.claim())))
 self.addEventListener('fetch',event=>{

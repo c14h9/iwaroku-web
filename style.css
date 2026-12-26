@@ -66,15 +66,26 @@ img{width:100%;display:block}
 #size input{flex:1;min-width:50px}
 h3{font-size:15px;margin:16px 0 6px}
 h3 small{color:#55716a;letter-spacing:0}
-#grades label{display:grid;grid-template-columns:20px 1fr;align-items:start;gap:7px;border:1px solid #cadbd5;border-radius:12px;padding:9px;margin:8px 0}
-#grades label:has(:checked){background:#e9f7ef;border-color:#086454;box-shadow:inset 0 0 0 1px #086454}
-#grades input{min-height:20px;height:20px;width:20px;margin:0;accent-color:#086454}
-#grades em{display:block;font:400 13px/1.5 sans-serif;margin-top:5px;color:#425a54}
-#grades b{font-size:15px}
-#grades i{display:block;width:min(100%,172px);margin:8px auto 0;background:white url(stability.png) no-repeat;background-size:200% 500%;aspect-ratio:330/224;border-radius:6px}
+#grades label{display:grid;grid-template-columns:17px minmax(0,2fr) minmax(0,1fr);align-items:center;gap:5px;border:1px solid #dfe8e4;border-radius:8px;padding:5px 6px;margin:4px 0}
+#grades label:has(:checked){background:#f5faf7;border-color:#cbdad4;box-shadow:none}
+#grades input{min-height:17px;height:17px;width:17px;margin:0;accent-color:#086454}
+#grades em{display:block;font:400 11px/1.3 sans-serif;margin-top:2px;color:#425a54}
+#grades b{font-size:12px;line-height:1.3;display:block}
+#grades i{display:block;width:100%;background:white url(stability.png) no-repeat;background-size:200% 500%;aspect-ratio:330/224;border-radius:3px;position:relative}
+#grades i::after{content:"";position:absolute;background:#fff}
+#grades .rolling.g1::after{left:58%;top:8%;width:39%;height:19%}
+#grades .floating.g1::after{left:55%;top:68%;width:42%;height:18%}
+#grades .rolling.g2::after{left:34%;top:54%;width:63%;height:40%}
+#grades .floating.g2::after{left:54%;top:67%;width:44%;height:26%}
+#grades .rolling.g3::after{left:32%;top:55%;width:66%;height:40%}
+#grades .floating.g3::after{left:51%;top:68%;width:47%;height:28%}
+#grades .rolling.g4::after{left:23%;top:69%;width:75%;height:28%}
+#grades .floating.g4::after{left:53%;top:72%;width:45%;height:24%}
+#grades .rolling.g5::after{left:34%;top:65%;width:64%;height:30%}
+#grades .floating.g5::after{left:52%;top:70%;width:46%;height:25%}
 #voice{position:fixed;top:env(safe-area-inset-top,0);left:50%;transform:translateX(-50%);background:#103e39;color:white;padding:10px;width:min(100%,620px);z-index:8;display:grid;grid-template-columns:2fr 1fr;gap:6px}
 #voice span{grid-column:1/-1}
 #accuracy{margin:6px 0}
 #location input{padding:5px}
-@media(max-width:480px){#location .field>div,#size .field>div{display:grid}#location button,#size button{width:100%;min-height:36px}footer button{font-size:14px;padding:5px}}
+@media(max-width:480px){#location .field>div,#size .field>div{display:grid}#location button,#size button{width:100%;min-height:36px}footer button{font-size:14px;padding:5px}#grades label{padding:4px;gap:4px}#grades b{font-size:11px}#grades em{font-size:10px}}
 
