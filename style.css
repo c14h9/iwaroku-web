@@ -66,16 +66,15 @@ img{width:100%;display:block}
 #size input{flex:1;min-width:50px}
 h3{font-size:15px;margin:16px 0 6px}
 h3 small{color:#55716a;letter-spacing:0}
-#grades label{display:grid;grid-template-columns:20px 1fr 96px;align-items:center;gap:7px;border:1px solid #cadbd5;border-radius:12px;padding:9px;margin:8px 0}
+#grades label{display:grid;grid-template-columns:20px 1fr;align-items:start;gap:7px;border:1px solid #cadbd5;border-radius:12px;padding:9px;margin:8px 0}
 #grades label:has(:checked){background:#e9f7ef;border-color:#086454;box-shadow:inset 0 0 0 1px #086454}
 #grades input{min-height:20px;height:20px;width:20px;margin:0;accent-color:#086454}
 #grades em{display:block;font:400 13px/1.5 sans-serif;margin-top:5px;color:#425a54}
 #grades b{font-size:15px}
-#grades i{background:white url(stability.png) no-repeat;background-size:200% 500%;aspect-ratio:330/224;border-radius:6px}
+#grades i{display:block;width:min(100%,172px);margin:8px auto 0;background:white url(stability.png) no-repeat;background-size:200% 500%;aspect-ratio:330/224;border-radius:6px}
 #voice{position:fixed;top:env(safe-area-inset-top,0);left:50%;transform:translateX(-50%);background:#103e39;color:white;padding:10px;width:min(100%,620px);z-index:8;display:grid;grid-template-columns:2fr 1fr;gap:6px}
 #voice span{grid-column:1/-1}
 #accuracy{margin:6px 0}
-#grades input:checked~i{grid-column:2/-1;width:min(100%,290px);justify-self:center}
 #location input{padding:5px}
-@media(max-width:480px){#location .field>div,#size .field>div{display:grid}#location button,#size button{width:100%;min-height:36px}#grades label{grid-template-columns:20px 1fr 86px}footer button{font-size:14px;padding:5px}}
+@media(max-width:480px){#location .field>div,#size .field>div{display:grid}#location button,#size button{width:100%;min-height:36px}footer button{font-size:14px;padding:5px}}
 

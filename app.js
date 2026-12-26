@@ -1,6 +1,6 @@
 'use strict'
 const $=id=>document.getElementById(id), video=document.querySelector('video')
-const groups={setting:['現場名'],base:['石番号','調査日'],location:['緯度','経度','標高'],size:['高さ','幅','奥行'],geo:['勾配'],work:['予防工'],dimensions:['予防高高さ','予防高幅'],obs:['所見']}
+const groups={setting:['現場名'],base:['石番号'],location:['緯度','経度','標高'],size:['高さ','幅','奥行'],geo:['勾配'],work:['予防工'],dimensions:['予防高高さ','予防高幅'],obs:['所見']}
 const fields=Object.values(groups).flat().slice(1), en=['石番号',...groups.size,'勾配','安定度','標高','路面']
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
 let db,current,rows=[],all=[],site='',urls=[],speech,busy=false,token=0,gpsId=0
@@ -21,9 +21,6 @@ for(const [group,keys] of Object.entries(groups))for(const k of keys){
   save()
  }
  if(k==='調査日')continue
- const b=document.createElement('button');b.setAttribute('aria-label',k+'を音声入力')
- b.innerHTML='<svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M9 22h6"/></svg>'
- b.onclick=()=>dictate(k,b);input.after(b)
 }
 const grades=[
  ['木で停止','完全に分離','近い将来必ず滑落すると考えられるもの'],
@@ -37,7 +34,7 @@ function renderGrades(){
  $('grades').replaceChildren()
  grades.forEach((g,i)=>{
   const l=document.createElement('label')
-  l.innerHTML='<input type="radio" name="grade" value="'+(i+1)+'"><span><b>'+(i+1)+'：'+g[+floating]+'</b><em>'+g[2]+'</em></span><i style="background-position:'+(floating?'right':'left')+' '+i*25+'%"></i>'
+  l.innerHTML='<input type="radio" name="grade" value="'+(i+1)+'"><span><b>'+(i+1)+'：'+g[+floating]+'</b><em>'+g[2]+'</em><i style="background-position:'+(floating?'right':'left')+' '+i*25+'%"></i></span>'
   l.firstChild.checked=+current.安定度===i+1
   l.firstChild.onchange=()=>{current.安定度=String(i+1);save()}
   $('grades').append(l)
