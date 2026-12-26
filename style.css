@@ -89,3 +89,29 @@ h3 small{color:#55716a;letter-spacing:0}
 #location input{padding:5px}
 @media(max-width:480px){#location .field>div,#size .field>div{display:grid}#location button,#size button{width:100%;min-height:36px}footer button{font-size:14px;padding:5px}#grades label{padding:4px;gap:4px}#grades b{font-size:11px}#grades em{font-size:10px}}
 
+
+#tabs{position:relative;margin:-14px 12px 25px;background:#fff;padding:5px;border-radius:14px;box-shadow:0 2px 5px #173b3815;gap:4px}
+#tabs button{background:white;font-size:16px}
+#tabs [aria-pressed=true]{background:#086454;color:white}
+main.mapping{max-width:1200px}
+.mapping #active .row+.row{display:none}
+#mapPanel{padding-bottom:12px}
+#mapPanel section{padding:12px}
+.mapTools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#stoneInfo,#viewerName{overflow-wrap:anywhere;margin:6px 0;font-size:14px}
+#panes{display:grid;gap:8px;margin-top:8px}
+#terrain,#drawing{height:clamp(310px,55dvh,710px);border-radius:10px;isolation:isolate;background:#e3eae7}
+#drawing{background:#c8d5d1}
+#panes.aligning{grid-template-columns:1fr 1fr}
+#panes.aligning .leaflet-container{cursor:crosshair}
+#alignHelp,#mapError{background:#fff4cf;padding:8px 12px;border-radius:8px;margin-top:8px;font-weight:bold}
+#planTools>*{margin-top:10px}
+#opacity{accent-color:#086454;padding:0}
+#mapCount{margin:6px 0 18px}
+#mapPanel .leaflet-marker-icon{width:auto!important;height:auto!important;background:none;border:none}
+.rockPin span{display:block;transform:translate(-50%,-50%);min-width:29px;line-height:25px;text-align:center;border:2px solid white;box-shadow:0 1px 5px #0006;background:#07564e;color:white;border-radius:16px;font:bold 14px/25px sans-serif;padding:0 5px;white-space:nowrap}
+.rockPin.chosen span{background:#b8420d;outline:2px solid #ffbc4c}
+#mapPanel .leaflet-tooltip{border:none;background:#962f12;color:white;font-weight:bold;border-radius:50%;padding:3px 6px}
+#mapPanel .leaflet-container img.sheet{position:absolute;top:0;left:0;max-width:none!important;max-height:none!important;pointer-events:none;transform-origin:0 0}
+@media(max-width:720px){#panes.aligning{grid-template-columns:1fr}#panes.aligning>div{height:32dvh;min-height:175px}}
+
