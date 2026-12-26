@@ -1,0 +1,56 @@
+*{box-sizing:border-box}
+body{margin:auto;background:#e9efeb;color:#183b39;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Yu Gothic UI",sans-serif}
+main,footer>div{max-width:660px;margin:auto}
+header{background:#103e39;color:white;padding:20px 20px 30px;position:relative;overflow:hidden}
+header svg{position:absolute;right:0;bottom:0;width:60%;pointer-events:none}
+header>*:not(svg){position:relative}
+small{font:bold 11px monospace;letter-spacing:2px;color:#b9ebaf}
+h1{margin:3px 0 16px;font-size:24px;letter-spacing:2px}
+h2{font-size:17px;margin:0 0 12px;display:flex;align-items:center;gap:10px}
+h2 span{color:#257966;font:700 13px monospace;background:#e4f3eb;border-radius:7px;padding:4px 7px}
+article{padding:0 12px 115px;margin-top:-15px;position:relative}
+section,details{background:white;padding:17px;border-radius:17px;margin-bottom:12px;box-shadow:0 2px 5px #173b3810}
+summary{font-weight:bold;cursor:pointer}
+button,.btn,select,input,textarea{font:inherit;color:inherit;border:1px solid #cbdad4;background:#f8fbf9;border-radius:10px;padding:9px;width:100%;min-height:46px;min-width:0;font-size:16px}
+button,.btn{cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:bold;gap:6px;background:#e9f5ef;border-color:transparent;color:#12594c;touch-action:manipulation}
+button:active{filter:brightness(.87)}
+button:disabled{opacity:.55}
+button svg,.btn svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.primary{background:#086454;color:white}
+.lime{background:#d4f58a;color:#153e30}
+.row,.grid,.three{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+.three{grid-template-columns:repeat(3,1fr)}
+label{display:block;font-size:13px;font-weight:600;min-width:0}
+label>div{display:flex;margin-top:4px}
+label input,textarea,select{font-weight:400}
+input[type=date]{appearance:none}
+label button{width:39px;flex:none;margin-left:3px;padding:4px}
+label button.live{background:#bf4127;color:white}
+.wide{grid-column:1/-1}
+#no{font:bold 25px monospace}
+header .row{grid-template-columns:1fr auto;align-items:center}
+header button{background:#ffffff1a;border-color:#ffffff55;color:white}
+footer{background:white;position:fixed;bottom:0;width:100%;box-shadow:0 -3px 16px #143a3310;padding:10px 12px calc(10px + env(safe-area-inset-bottom));z-index:3}
+footer .row{grid-template-columns:1fr 1.4fr}
+footer button{min-height:51px;font-size:16px}
+p,#status{font-size:13px;color:#58726c}
+#status{margin-bottom:6px;text-align:center}
+dialog{border:none;border-radius:18px;width:min(94%,550px);color:inherit;padding:20px}
+dialog::backdrop{background:#051b19ae}
+#cam{background:#091717;color:white;width:100%;height:100dvh;max-width:none;max-height:none;border-radius:0;padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom)}
+#cam[open]{display:grid;grid-template-rows:60px 1fr 104px;align-items:center}
+video{width:100%;height:100%;min-height:0;object-fit:contain}
+#snap{margin:auto;width:76px;height:76px;background:white;border:5px double #172825;border-radius:50%}
+#photos{display:flex;gap:8px;overflow:auto}
+#photos button{flex:none;width:92px;display:block;margin-top:10px;padding:4px}
+img{width:100%;display:block}
+#photos img{aspect-ratio:4/3;object-fit:cover;border-radius:7px}
+#list button,dialog .row,details .row,details button{margin-top:10px}
+#list button{justify-content:space-between;overflow-wrap:anywhere;text-align:left}
+@media(min-width:680px){main{margin-top:18px}header{border-radius:20px}}
+@media(max-width:370px){section{padding:12px}.row,.grid,.three{gap:6px}label button{width:30px}}
+#size input{padding:5px}
+#size label button{width:32px}
+#filename{overflow-wrap:anywhere}
+#res{position:absolute;bottom:94px;left:50%;transform:translateX(-50%);padding:3px 9px;background:#0009;font-size:12px;white-space:nowrap;border-radius:8px;pointer-events:none}
+@media(orientation:landscape) and (max-height:520px){#cam[open]{grid-template-columns:105px 1fr 95px;grid-template-rows:100%}#cam .row{display:block}}
