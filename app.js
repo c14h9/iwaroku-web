@@ -113,6 +113,7 @@ async function save(){
 }
 const siteKey='active-'+location.pathname.replace(/index\.html$/,'')
 function setup(){
+ window.resetMapView?.()
  cancelVoice();resetGPS();current=null;site='';rows=[]
  $('active').hidden=$('survey').hidden=document.querySelector('footer').hidden=true
  $('setup').hidden=false;$('sites').replaceChildren();$('start').disabled=false
@@ -126,6 +127,7 @@ function setup(){
 }
 function start(name){
  if(!name)return $('現場名').focus()
+ $('tabs').hidden=false
  site=name;$('site').textContent=name;$('現場名').value=''
  rows=all.filter(r=>r.現場名===name).sort((a,b)=>a.石番号-b.石番号)
  try{localStorage.setItem(siteKey,name)}catch{}
@@ -155,7 +157,7 @@ function create(){
  const r={id:crypto.randomUUID(),石番号:String(n),調査日:today(),現場名:site,形状:'転石',pics:[]}
  all.push(r);rows.push(r);openRow(r);save()
 }
-function filled(r){return r.pics.length||r.形状==='浮石'||r.安定度||fields.slice(2).some(k=>r[k])||r.旧形状||r.石種||r.周辺状況||r.水平距離||r.路面||r.落石高さ}
+function filled(r){return r.pics.length||r.形状==='浮石'||r.安定度||fields.slice(1).some(k=>r[k])||r.旧形状||r.石種||r.周辺状況||r.水平距離||r.路面||r.落石高さ}
 $('next').onclick=async()=>{if(busy||!valid(current))return say('処理中または石番号に誤りがあります');if(!filled(current))return say('写真、寸法、位置、所見のいずれかを入力してください');busy=true;try{if(await save())create()}finally{busy=false}}
 $('show').onclick=()=>{
  if(busy)return

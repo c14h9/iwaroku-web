@@ -1,11 +1,32 @@
 <!doctype html>
 <html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>岩録｜落石調査</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="style.css">
 <main>
 <header><svg viewBox="0 0 320 155"><defs><path id="ridge" d="M0 150L67 111 92 116 161 29 201 68 226 49 320 116" fill="none" stroke="#99CEAA" stroke-width="1.3"/></defs><g opacity=".6"><use href="#ridge"/><use href="#ridge" y="9"/><use href="#ridge" y="18"/><use href="#ridge" y="27"/><use href="#ridge" y="36"/><use href="#ridge" y="45"/><use href="#ridge" y="54"/><use href="#ridge" y="63"/><use href="#ridge" y="72"/></g><circle fill="#dcfa91" cx="161" cy="29" r="5"/></svg>
-<small>FIELD LOG　/　試用版 4</small><h1>岩録 ｜ 落石調査</h1>
+<small>FIELD LOG　/　試用版 5</small><h1>岩録 ｜ 落石調査</h1>
 <div id="active" hidden><div class="row"><strong id="site"></strong><button id="end">調査終了</button></div><div class="row"><b id="no"></b><button id="show">記録一覧</button></div></div></header>
-<article id="setup"><section><h2>現場設定</h2><div id="setting"></div><button id="start" class="primary" disabled>調査を開始</button><p id="notice">保存済みの現場を確認中…</p><div id="sites"></div></section></article>
+<nav class="row" id="tabs" hidden aria-label="調査画面"><button id="inputTab" aria-pressed="true">調査入力</button><button id="mapTab" aria-pressed="false">位置図</button></nav>
+<article id="setup"><section><h2>現場設定</h2><div id="setting"></div><button id="start" class="primary" disabled>調査を開始</button><p id="notice">保存済みの現場を確認中…</p><div id="sites"></div></section>
+<section><h2>位置図を作成</h2><p>岩録の書き出しデータを読み取り専用で開きます。現場の記録には追加されません。</p><button id="readSurvey">調査データを開く（ZIP・JSON）</button><input hidden type="file" id="surveyFile" accept=".zip,.json"></section></article>
+<article id="mapPanel" hidden>
+<section>
+<div id="viewer" hidden><button id="closeViewer">← 現場設定に戻る</button><h2 id="viewerName"></h2></div>
+<div class="mapTools"><select id="stones" aria-label="石番号"></select><button id="fit">全地点</button></div>
+<div id="stoneInfo"></div><button id="editStone" hidden>この石の入力を開く</button>
+<div id="alignHelp" role="status" hidden></div>
+<div id="panes"><div id="drawing" hidden></div><div id="terrain" aria-label="地理院地図"></div></div>
+<div id="mapError" role="alert" hidden>背景地図を取得できません。通信状態をご確認ください。</div>
+<p id="mapCount"></p>
+<h2>平面図の重ね合わせ</h2>
+<button id="pickPlan">平面図を開く（PNG・JPEG・位置合わせ済みZIP）</button><input hidden type="file" id="planFile" accept=".jpg,.jpeg,.png,.zip">
+<div id="planTools" hidden>
+<div id="adjust" hidden>
+<label>不透明度 <output id="percent"></output><input id="opacity" type="range" min="0" max="100" value="65"></label>
+<div class="row"><button id="locatePlan">図面全体</button><button id="exportPlan" class="primary">位置合わせを保存</button></div></div>
+<div class="row"><button id="restartPlan">位置合わせをやり直す</button><button id="discard">図面を外す</button></div></div>
+<p>図面と地図で共通する、離れた2点を順番に指定します。図面の縮尺・回転・位置を調整します。保存したZIPは同じ現場で再利用できます。GPSと重ね合わせは参考位置です。</p>
+<p>背景地図の取得には通信が必要です。表示範囲のタイルを国土地理院から取得します。</p>
+</section></article>
 <article id="survey" hidden>
 <section><h2><span>01</span>調査地点</h2><div class="grid" id="base"></div>
 <label>形状<select id="形状"><option>転石</option><option>浮石</option></select></label>
@@ -22,4 +43,4 @@
 <dialog id="preview"><img alt="写真"><div class="row"><button id="remove">この写真を削除</button><button onclick="this.closest('dialog').close()">閉じる</button></div></dialog>
 <dialog id="export"><h2>現場ごとの書き出し</h2><p id="total"></p><p>現場名のフォルダに記録.json、転記用CSVと写真まとめを保存します。未入力の石は全件出力から除きます。</p><button class="primary" id="zip">全件をZIP保存</button><div class="row"><button id="single">この石だけZIP</button><button id="csv">全件・写真なし</button></div><p>記録はこのブラウザ内のみで保管します。試用データでお試しください。画面を閉じる前に書き出して内容をご確認ください。</p><button onclick="this.closest('dialog').close()">閉じる</button></dialog>
 <dialog id="sharebox"><h2>ZIPの準備ができました</h2><p id="filename"></p><button id="share" class="primary">共有先を選ぶ</button><div class="row"><button id="download">端末に保存</button><button onclick="this.closest('dialog').close()">閉じる</button></div></dialog>
-<script src="jszip.min.js"></script><script src="app.js"></script></html>
+<script src="jszip.min.js"></script><script src="leaflet.js"></script><script src="app.js"></script><script src="map.js"></script></html>
