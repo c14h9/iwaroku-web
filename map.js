@@ -3,6 +3,14 @@
 const main=document.querySelector('main'), footer=document.querySelector('footer')
 let map, tiles, pins, drawing, plan, project, data, selected, anchors=[], marks=[], revision=0
 const viewing=()=>$('viewer').hidden===false
+// Separate keys from the UUIDs used for photo blobs, preserving existing databases.
+const planKey=name=>'site-plan:'+name
+$('prepare').onclick=()=>{
+ const name=$('現場名').value.trim()
+ if(!name){$('現場名').focus();return alert('先に現場名を入力してください。')}
+ showMap([],name,true,true)
+}
+$('manualPlan').onclick=()=>$('planFile').click()
 const validPoint=(lat,lng)=>Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=85.05&&Math.abs(lng)<=180
 function point(r){
  const lat=String(r.緯度??'').trim(),lng=String(r.経度??'').trim()
@@ -29,11 +37,14 @@ $('mapTab').onclick=()=>{
  showMap(rows,site,false)
 }
 $('closeViewer').onclick=()=>setup()
-function showMap(records,name,readonly){
+function showMap(records,name,readonly,prep=false){
  if(!window.L)return alert('地図の読み込みに失敗しました。通信環境と leaflet.js をご確認ください。')
  project=name;data=records
  $('viewer').hidden=!readonly
- $('viewerName').textContent=name+'　／ 閲覧のみ'
+ $('viewerName').textContent=name+(prep?'　／ 平面図の準備':'　／ 閲覧のみ')
+ $('prepTools').hidden=!prep
+ document.querySelector('.mapTools').hidden=$('stoneInfo').hidden=$('mapCount').hidden=prep
+ const first=!map
  $('setup').hidden=true
  display(true)
  if(!map){
@@ -70,6 +81,12 @@ function showMap(records,name,readonly){
  $('editStone').hidden=true
  if(!plan)fit()
  if(!readonly&&point(current)&&!aligning())select(data.indexOf(current),false)
+ if(first&&!prep){
+  const id=++revision
+  io('pics','get',planKey(name)).then(file=>{
+   if(file&&revision===id)return loadPlan(file,id,null,true)
+  }).catch(()=>alert('保存した図面を開けません。現場用ZIPを再度取り込んでください。'))
+ }else if(plan&&!aligning()&&!readonly&&point(current)&&!map.getBounds().contains(point(current)))map.panTo(point(current))
 }
 function fit(){
  const pts=data.map(point).filter(Boolean)
@@ -128,12 +145,37 @@ function clearPlan(){
  $('planTools').hidden=$('adjust').hidden=true
 }
 $('discard').onclick=clearPlan
-picker('pickPlan','planFile',async(file,id)=>{
+picker('pickPlan','planFile',loadPlan)
+picker('importSite','siteFile',(file,id)=>loadPlan(file,id,null,false,true))
+const origins=[[33,129.5],[33,131],[36,132+10/60],[33,133.5],[36,134+20/60],[36,136],[36,137+10/60],[36,138.5],[36,139+50/60],[40,140+50/60],[44,140.25],[44,142.25],[44,144.25],[26,142],[26,127.5],[26,124],[26,131],[20,136],[26,154]]
+origins.forEach((_,i)=>$('crs').add(new Option('JGD2011 平面直角座標系 第'+(i+1)+'系（m）',i+1)))
+picker('autoPlace','autoImage',async(file,id)=>{
+ const world=$('world').files[0],code=Number($('crs').value)
+ if(!world||!code)return alert('座標系と座標ファイルを指定してください。')
+ const stem=f=>f.name.replace(/\.[^.]+$/,'').toLowerCase()
+ if(stem(world)!==stem(file))return alert('図面と座標ファイルの名前が一致しません。')
+ const values=(await world.text()).trim().split(/\s+/).map(Number)
+ const [a,d,b,e,c,f]=values
+ if(values.length!==6||!values.every(Number.isFinite)||a*e===b*d)return alert('座標ファイルの6個の数値を確認してください。')
+ const origin=origins[code-1]
+ const def=origin?'+proj=tmerc +lat_0='+origin[0]+' +lon_0='+origin[1]+' +k=0.9999 +ellps=GRS80 +units=m +no_defs':'EPSG:'+code
+ const convert=proj4(def,'EPSG:4326')
+ // World files give pixel centres. Convert outer corners to geographic coordinates.
+ await loadPlan(file,id,(x,y)=>{
+  x-=0.5;y-=0.5
+  const [lng,lat]=convert.forward([a*x+b*y+c,d*x+e*y+f])
+  if(!validPoint(lat,lng)||lat<17||lat>47||lng<120||lng>156)throw Error('座標系を確認してください')
+  return [lat,lng]
+ })
+})
+async function loadPlan(file,id,geo=null,restore=false,importSite=false){
  let saved
- if(/\.zip$/i.test(file.name)){
+ const archive=file
+ if(importSite||restore||/\.zip$/i.test(file.name)){
   const zip=await JSZip.loadAsync(file)
   saved=JSON.parse(await zip.file('plan.json').async('string'))
-  if(saved.project!==project)return alert('この平面図は別の現場で保存されています。')
+  if(typeof saved.project!=='string'||!saved.project.trim())throw Error('現場名')
+  if(!importSite&&saved.project!==project)return alert('この平面図は別の現場で保存されています。')
   file=new Blob([await zip.file('plan.image').async('arraybuffer')],{type:saved.type})
  }
  const bytes=new Uint8Array(await file.slice(0,8).arrayBuffer())
@@ -144,21 +186,34 @@ picker('pickPlan','planFile',async(file,id)=>{
  try{
   await img.decode()
   const w=img.naturalWidth,h=img.naturalHeight
+  if(geo)saved={anchors:[[0,0],geo(0,0),[w,0],geo(w,0)],south:geo(0,h),opacity:100}
+  if(saved?.south&&(!Array.isArray(saved.south)||!validPoint(...saved.south)))throw Error('座標')
   if(saved){
    const p=saved.anchors
    if(!Array.isArray(p)||p.length!==4||!p.every((v,i)=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite)&&(i%2?validPoint(...v):v[0]>=0&&v[0]<=w&&v[1]>=0&&v[1]<=h))||!separated(p))throw Error('基準点')
   }
   if(id!==revision)return
+  if(importSite){
+   if($('setup').hidden)return
+   const key=planKey(saved.project)
+   if(!confirm('「'+saved.project+'」の図面を端末に保存して調査を開始しますか？ 同名の図面は置き換わります。石の記録は残ります。'))return
+   try{await io('pics','put',archive,key)}catch{return alert('図面を保存できません。端末の空き容量を確認してください。')}
+   if(id===revision&&!$('setup').hidden)start(saved.project)
+   return
+  }
   clearPlan()
-  plan={img,w,h,blob}
+  plan={img,w,h,blob,south:saved?.south}
   $('planTools').hidden=false
-  if(saved){anchors=saved.anchors;$('opacity').value=saved.opacity;finish();locate()}
-  else begin()
+  if(saved){
+   anchors=saved.anchors;$('opacity').value=saved.opacity;finish();locate()
+   if(restore&&!viewing()&&point(current)&&!map.getBounds().contains(point(current)))map.panTo(point(current),{animate:false})
+   if(geo)$('terrain').scrollIntoView({block:'center'})
+  }else{$('opacity').value=100;begin()}
  }finally{if(plan?.img!==img)URL.revokeObjectURL(img.src)}
-})
+}
 function begin(){
  const {img,w,h}=plan
- img.remove();anchors=[]
+ img.remove();anchors=[];plan.south=null
  marks.forEach(m=>m.remove());marks=[]
  removeDrawing()
  $('adjust').hidden=true
@@ -208,7 +263,8 @@ function renderPlan(){
  const u=map.project(p).subtract(map.getPixelOrigin()),d=map.project(q).subtract(map.project(p))
  const dx=x2-x,dy=y2-y,k=dx*dx+dy*dy
  const a=(dx*d.x+dy*d.y)/k,b=(dx*d.y-dy*d.x)/k
- plan.img.style.transform='matrix('+[a,b,-b,a,u.x-a*x+b*y,u.y-b*x-a*y].join(',')+')'
+ const down=plan.south?map.project(plan.south).subtract(map.project(p)).divideBy(plan.h):L.point(-b,a)
+ plan.img.style.transform='matrix('+[a,b,down.x,down.y,u.x-a*x+b*y,u.y-b*x-a*y].join(',')+')'
  plan.img.style.opacity=$('opacity').value/100
  $('percent').textContent=$('opacity').value+'%'
 }
@@ -224,7 +280,7 @@ function locate(){
 $('locatePlan').onclick=locate
 $('exportPlan').onclick=async()=>{
  const zip=new JSZip(),a=document.createElement('a')
- zip.file('plan.json',JSON.stringify({project,anchors,type:plan.blob.type,opacity:$('opacity').value}))
+ zip.file('plan.json',JSON.stringify({project,anchors,south:plan.south,type:plan.blob.type,opacity:$('opacity').value}))
  zip.file('plan.image',plan.blob)
  a.download=project.replace(/[\\/:*?"<>|]/g,'_')+'_平面図.zip'
  try{
