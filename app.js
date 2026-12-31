@@ -111,33 +111,118 @@ async function save(){
  try{await io('rows','put',r);if(r===current)say(valid(r)?'✓ 端末に保存済み　・　全 '+rows.length+' 件':'石番号は重複のない正の整数にしてください');return true}
  catch{say('保存失敗　空き容量を確認してください');return false}
 }
-const siteKey='active-'+location.pathname.replace(/index\.html$/,'')
+// Keep site metadata separate from UUID-keyed photos and stone records.
+const siteNames=new Set(), registrationPrefix='site-name:', planPrefix='site-plan:'
+const planKey=name=>planPrefix+name
+// Only explicit folder keys define hierarchy. Legacy names stay intact.
+const folderPrefix='site-folder:', separator=' ＞ ', parents=new Map()
+const leaf=name=>parents.has(name)?name.slice(parents.get(name).length+separator.length):name
+function lineage(name){
+ const path=[]
+ for(let n=name;n;n=parents.get(n))path.unshift(n)
+ return path
+}
+function showChildren(parent,container){
+ container.replaceChildren()
+ const counts=new Map()
+ for(const r of all){
+  if(!filled(r))continue
+  for(const key of lineage(r.現場名))counts.set(key,(counts.get(key)||0)+1)
+ }
+ for(const name of siteNames){
+  if((parents.get(name)||'')!==parent)continue
+  const b=document.createElement('button')
+  b.textContent=leaf(name)+'　／ '+(counts.get(name)||0)+' 件'
+  b.onclick=()=>openProject(name)
+  container.append(b)
+ }
+}
+function showFolders(name){
+ const nav=$('ancestors')
+ nav.replaceChildren()
+ for(const ancestor of lineage(name).slice(0,-1)){
+  const b=document.createElement('button')
+  b.textContent=leaf(ancestor)
+  b.onclick=()=>openProject(ancestor)
+  nav.append(b,'›')
+ }
+ $('projectName').textContent=leaf(name)
+ $('folderName').value=''
+ $('newFolder').open=false
+ showChildren(name,$('folders'))
+ const count=all.filter(r=>r.現場名===name&&filled(r)).length
+ $('directTitle').textContent=($('folders').childElementCount?'「'+leaf(name)+'」直下で調査':parents.has(name)?'このフォルダで調査':'この現場で調査')+'　'+count+' 件'
+}
+let selectedSite=''
 function setup(){
  window.resetMapView?.()
- cancelVoice();resetGPS();current=null;site='';rows=[]
+ cancelVoice();resetGPS();current=null;site=selectedSite='';rows=[]
+ $('project').hidden=true
  $('active').hidden=$('survey').hidden=document.querySelector('footer').hidden=true
- $('setup').hidden=false;$('sites').replaceChildren();$('start').disabled=false
- $('notice').textContent=all.length?'保存した現場を再開':'現場名を入力して調査を開始してください。'
- for(const name of new Set(all.map(r=>r.現場名))){
-  const b=document.createElement('button')
-  b.textContent=name+'　／ '+all.filter(r=>r.現場名===name&&filled(r)).length+' 件'
-  b.onclick=()=>start(name);$('sites').append(b)
- }
+ $('setup').hidden=false;$('sites').replaceChildren();$('register').disabled=false
+ $('notice').textContent=siteNames.size?'現場を選択してください。':'登録済みの現場はありません。'
+ showChildren('',$('sites'))
  window.scrollTo(0,0)
 }
+async function openProject(name){
+ window.resetMapView?.()
+ cancelVoice();resetGPS();current=null;site='';rows=[]
+ selectedSite=name
+ $('setup').hidden=$('active').hidden=$('survey').hidden=document.querySelector('footer').hidden=true
+ showFolders(name)
+ $('project').hidden=false
+ $('planStatus').textContent='平面図を確認中…'
+ window.scrollTo(0,0)
+ try{
+  const key=await io('pics','getKey',planKey(name))
+  if(selectedSite===name)$('planStatus').textContent=key?'平面図を保存済み':'平面図は未登録です。'
+ }catch{if(selectedSite===name)$('planStatus').textContent='平面図の保存状態を確認できません。'}
+}
+$('folderForm').onsubmit=async e=>{
+ e.preventDefault()
+ const parent=selectedSite,label=$('folderName').value.trim()
+ if(!parent||$('addFolder').disabled)return
+ if(!label)return $('folderName').focus()
+ if(label.includes('＞'))return alert('フォルダ名に階層の区切り「＞」は使えません。')
+ const name=parent+separator+label
+ if(siteNames.has(name))return alert('同じ名前のフォルダまたは現場が登録されています。')
+ $('addFolder').disabled=true
+ try{
+  await io('pics','put',true,folderPrefix+name)
+  parents.set(name,parent);siteNames.add(name)
+  if(selectedSite===parent&&!$('project').hidden)openProject(name)
+ }catch{alert('フォルダを保存できません。端末の空き容量を確認してください。')}
+ finally{$('addFolder').disabled=false}
+}
+$('registerForm').onsubmit=async e=>{
+ e.preventDefault()
+ const name=$('現場名').value.trim()
+ if(!name)return $('現場名').focus()
+ if(name.includes('＞'))return alert('現場名に階層の区切り「＞」は使えません。現場登録後にサブフォルダを作成してください。')
+ if($('register').disabled)return
+ if(siteNames.has(name))return alert('同じ現場名が登録されています。「登録済み現場」から選択してください。')
+ $('register').disabled=true
+ try{
+  await io('pics','put',true,registrationPrefix+name)
+  siteNames.add(name);$('現場名').value=''
+  if(!$('setup').hidden)openProject(name)
+ }catch{alert('現場を登録できません。端末の空き容量を確認してください。')}
+ finally{$('register').disabled=false}
+}
+$('backSites').onclick=setup
 function start(name){
  if(!name)return $('現場名').focus()
  $('tabs').hidden=false
  site=name;$('site').textContent=name;$('現場名').value=''
  rows=all.filter(r=>r.現場名===name).sort((a,b)=>a.石番号-b.石番号)
- try{localStorage.setItem(siteKey,name)}catch{}
+ $('project').hidden=true
  $('setup').hidden=true;$('active').hidden=$('survey').hidden=document.querySelector('footer').hidden=false
  if(rows.length)openRow(rows.at(-1));else create()
 }
-$('start').onclick=()=>start($('現場名').value.trim())
+$('start').onclick=()=>start(selectedSite)
 $('end').onclick=async()=>{
- if(busy||!confirm('調査を終了して現場設定に戻りますか？ 記録は端末に残り、後から再開・書き出しできます。'))return
- if(await save()){try{localStorage.removeItem(siteKey)}catch{}setup()}
+ if(busy||!confirm('調査を終了して現場ページに戻りますか？ 記録は端末に残り、後から再開・書き出しできます。'))return
+ if(await save())openProject(site)
 }
 function openRow(r){
  cancelVoice();resetGPS()
@@ -305,6 +390,17 @@ if(location.protocol==='https:'&&'serviceWorker' in navigator)navigator.serviceW
 req.onsuccess=async()=>{
  db=req.result;all=await io('rows','getAll')
  for(const r of all)r.現場名=r.現場名?.trim()||'旧記録（現場未設定）'
+ for(const r of all)siteNames.add(r.現場名)
+ for(const prefix of [registrationPrefix,planPrefix,folderPrefix]){
+  const keys=await io('pics','getAllKeys',IDBKeyRange.bound(prefix,prefix+'\uffff'))
+  for(const key of keys){
+   const name=key.slice(prefix.length)
+   siteNames.add(name)
+   if(prefix===folderPrefix){
+    const parent=name.slice(0,name.lastIndexOf(separator))
+    parents.set(name,parent);siteNames.add(parent)
+   }
+  }
+ }
  setup()
- try{const name=localStorage.getItem(siteKey);if(all.some(r=>r.現場名===name))start(name)}catch{}
 }

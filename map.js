@@ -3,13 +3,7 @@
 const main=document.querySelector('main'), footer=document.querySelector('footer')
 let map, tiles, pins, drawing, plan, project, data, selected, anchors=[], marks=[], revision=0
 const viewing=()=>$('viewer').hidden===false
-// Separate keys from the UUIDs used for photo blobs, preserving existing databases.
-const planKey=name=>'site-plan:'+name
-$('prepare').onclick=()=>{
- const name=$('現場名').value.trim()
- if(!name){$('現場名').focus();return alert('先に現場名を入力してください。')}
- showMap([],name,true,true)
-}
+$('prepare').onclick=()=>showMap([],selectedSite,true,true)
 $('manualPlan').onclick=()=>$('planFile').click()
 const validPoint=(lat,lng)=>Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=85.05&&Math.abs(lng)<=180
 function point(r){
@@ -36,16 +30,17 @@ $('mapTab').onclick=()=>{
  if($('gps').disabled)return alert('現在地の取得が終わってから開いてください。')
  showMap(rows,site,false)
 }
-$('closeViewer').onclick=()=>setup()
+$('closeViewer').onclick=()=>openProject(selectedSite)
 function showMap(records,name,readonly,prep=false){
  if(!window.L)return alert('地図の読み込みに失敗しました。通信環境と leaflet.js をご確認ください。')
  project=name;data=records
  $('viewer').hidden=!readonly
  $('viewerName').textContent=name+(prep?'　／ 平面図の準備':'　／ 閲覧のみ')
  $('prepTools').hidden=!prep
+ $('savePlan').hidden=!prep
  document.querySelector('.mapTools').hidden=$('stoneInfo').hidden=$('mapCount').hidden=prep
  const first=!map
- $('setup').hidden=true
+ $('project').hidden=true
  display(true)
  if(!map){
   map=L.map('terrain',{minZoom:9,maxZoom:22,zoomAnimation:false,worldCopyJump:true})
@@ -81,7 +76,7 @@ function showMap(records,name,readonly,prep=false){
  $('editStone').hidden=true
  if(!plan)fit()
  if(!readonly&&point(current)&&!aligning())select(data.indexOf(current),false)
- if(first&&!prep){
+ if(first){
   const id=++revision
   io('pics','get',planKey(name)).then(file=>{
    if(file&&revision===id)return loadPlan(file,id,null,true)
@@ -126,7 +121,10 @@ picker('readSurvey','surveyFile',async(file,id)=>{
  }else json=await file.text()
  const records=JSON.parse(json.replace(/^\uFEFF/,''))
  if(!Array.isArray(records)||!records.length||records.some(r=>!r||r.石番号==null||r.現場名!==records[0].現場名))throw Error('現場')
- if(id===revision&&!$('setup').hidden)showMap(records,String(records[0].現場名||'旧記録'),true)
+ if(id!==revision||$('project').hidden)return
+ const name=String(records[0].現場名||'旧記録')
+ if(name!==selectedSite)return alert('この調査データの現場名は「'+name+'」です。同じ名前の現場を選択してください。')
+ showMap(records,name,true)
 })
 
 function aligning(){return !!plan&&anchors.length<4}
@@ -175,7 +173,7 @@ async function loadPlan(file,id,geo=null,restore=false,importSite=false){
   const zip=await JSZip.loadAsync(file)
   saved=JSON.parse(await zip.file('plan.json').async('string'))
   if(typeof saved.project!=='string'||!saved.project.trim())throw Error('現場名')
-  if(!importSite&&saved.project!==project)return alert('この平面図は別の現場で保存されています。')
+  if(saved.project!==(importSite?selectedSite:project))return alert('この平面図の現場名は「'+saved.project+'」です。同じ名前の現場を選択してください。')
   file=new Blob([await zip.file('plan.image').async('arraybuffer')],{type:saved.type})
  }
  const bytes=new Uint8Array(await file.slice(0,8).arrayBuffer())
@@ -194,11 +192,11 @@ async function loadPlan(file,id,geo=null,restore=false,importSite=false){
   }
   if(id!==revision)return
   if(importSite){
-   if($('setup').hidden)return
+   if($('project').hidden)return
    const key=planKey(saved.project)
-   if(!confirm('「'+saved.project+'」の図面を端末に保存して調査を開始しますか？ 同名の図面は置き換わります。石の記録は残ります。'))return
+   if(!confirm('「'+saved.project+'」の平面図を端末に保存しますか？ 保存済みの図面は置き換わります。石の記録は残ります。'))return
    try{await io('pics','put',archive,key)}catch{return alert('図面を保存できません。端末の空き容量を確認してください。')}
-   if(id===revision&&!$('setup').hidden)start(saved.project)
+   if(id===revision&&!$('project').hidden)openProject(saved.project)
    return
   }
   clearPlan()
@@ -278,13 +276,30 @@ function locate(){
  map.fitBounds(pts,{padding:[12,12],animate:false})
 }
 $('locatePlan').onclick=locate
-$('exportPlan').onclick=async()=>{
- const zip=new JSZip(),a=document.createElement('a')
+function planArchive(){
+ const zip=new JSZip()
  zip.file('plan.json',JSON.stringify({project,anchors,south:plan.south,type:plan.blob.type,opacity:$('opacity').value}))
  zip.file('plan.image',plan.blob)
+ return zip.generateAsync({type:'blob'})
+}
+$('savePlan').onclick=async()=>{
+ if(!plan||aligning()||project!==selectedSite||$('prepTools').hidden)return
+ if(!confirm('「'+project+'」の平面図をこの端末に保存しますか？ 保存済みの図面は置き換わります。'))return
+ const id=revision,name=project
+ $('savePlan').disabled=true
+ try{
+  const archive=await planArchive()
+  if(id!==revision)return
+  await io('pics','put',archive,planKey(name))
+  if(id===revision)openProject(name)
+ }catch{alert('図面を保存できません。端末の空き容量を確認してください。')}
+ finally{$('savePlan').disabled=false}
+}
+$('exportPlan').onclick=async()=>{
+ const a=document.createElement('a')
  a.download=project.replace(/[\\/:*?"<>|]/g,'_')+'_平面図.zip'
  try{
-  a.href=URL.createObjectURL(await zip.generateAsync({type:'blob'}))
+  a.href=URL.createObjectURL(await planArchive())
   document.body.append(a);a.click();a.remove()
   setTimeout(()=>URL.revokeObjectURL(a.href),60000)
  }catch{alert('図面の保存に失敗しました。')}

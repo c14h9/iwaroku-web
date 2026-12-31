@@ -6,17 +6,26 @@
 <small>FIELD LOG　/　試用版 6</small><h1>岩録 ｜ 落石調査</h1>
 <div id="active" hidden><div class="row"><strong id="site"></strong><button id="end">調査終了</button></div><div class="row"><b id="no"></b><button id="show">記録一覧</button></div></div></header>
 <nav class="row" id="tabs" hidden aria-label="調査画面"><button id="inputTab" aria-pressed="true">調査入力</button><button id="mapTab" aria-pressed="false">位置図</button></nav>
-<article id="setup"><section><h2>現場設定</h2><div id="setting"></div><button id="start" class="primary" disabled>調査を開始</button><p id="notice">保存済みの現場を確認中…</p><div id="sites"></div></section>
-<section><h2>調査前の準備</h2>
-<button id="prepare">PC ｜ 現場名を使って平面図を準備</button>
-<p>上の現場名を入力してから位置合わせし、現場用ZIPを保存します。石の記録は作成しません。</p>
-<button id="importSite" class="primary">iPhone ｜ 現場用ZIPを取り込んで開始</button>
+<article id="setup"><section><h2>新規現場登録</h2>
+<form id="registerForm"><div id="setting"></div><button id="register" class="primary" disabled>現場を登録</button></form></section>
+<section><h2>登録済み現場</h2><p id="notice" role="status">保存済みの現場を確認中…</p><div id="sites"></div></section></article>
+<article id="project" hidden>
+<section><button id="backSites">← 現場一覧に戻る</button>
+<nav id="ancestors" aria-label="上の階層"></nav><h2 id="projectName"></h2>
+<div id="folders"></div>
+<details id="newFolder"><summary>＋ サブフォルダを作成</summary>
+<form id="folderForm"><label>フォルダ名<input id="folderName" placeholder="斜面番号など" required></label>
+<button class="primary" id="addFolder">作成して開く</button></form></details></section>
+<section><h2 id="directTitle">この現場で調査</h2><p id="planStatus" role="status"></p>
+<button id="importSite">平面図を取り込む（現場用ZIP）</button>
 <input type="file" id="siteFile" hidden accept=".zip">
-<p>ZIP内の現場名で図面をこの端末に保存します。同名の現場は記録を残して再開します。</p></section>
+<button id="prepare">平面図の確認・位置合わせ</button>
+<p>現場名とフォルダの階層が一致する現場用ZIPを取り込めます。PNG・JPEGは「平面図の確認・位置合わせ」で準備できます。</p>
+<button id="start" class="primary">調査開始</button><p>平面図なしでも開始できます。記録がある場合は続きから開きます。</p></section>
 <section><h2>位置図を作成</h2><p>岩録の書き出しデータを読み取り専用で開きます。現場の記録には追加されません。</p><button id="readSurvey">調査データを開く（ZIP・JSON）</button><input hidden type="file" id="surveyFile" accept=".zip,.json"></section></article>
 <article id="mapPanel" hidden>
 <section>
-<div id="viewer" hidden><button id="closeViewer">← 現場設定に戻る</button><h2 id="viewerName"></h2></div>
+<div id="viewer" hidden><button id="closeViewer">← 現場ページに戻る</button><h2 id="viewerName"></h2></div>
 <div id="prepTools" hidden>
 <p>画像だけの場合は地図を現場付近まで移動し、図面と地図で同じ2点を指定します。</p>
 <details><summary>座標付き画像を自動配置</summary>
@@ -36,6 +45,7 @@
 <div id="planTools" hidden>
 <div id="adjust" hidden>
 <label>不透明度 <output id="percent"></output><input id="opacity" type="range" min="0" max="100" value="65"></label>
+<button id="savePlan" hidden>この端末の現場に平面図を保存</button>
 <div class="row"><button id="locatePlan">図面全体</button><button id="exportPlan" class="primary">現場用ZIPを保存</button></div></div>
 <div class="row"><button id="restartPlan">位置合わせをやり直す</button><button id="discard">図面を外す</button></div></div>
 <p>図面と地図で共通する、離れた2点を順番に指定します。図面の縮尺・回転・位置を調整します。保存したZIPは同じ現場で再利用できます。GPSと重ね合わせは参考位置です。</p>
