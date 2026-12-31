@@ -33,15 +33,19 @@
 <label>座標系<select id="crs"><option value="">選択してください</option><option value="4326">経度・緯度（度）</option><option value="3857">Webメルカトル（m）</option></select></label>
 <label>座標ファイル<input id="world" type="file" accept=".pgw,.jgw,.wld,.pngw,.jpgw,.jpegw"></label>
 <button id="autoPlace">PNG・JPEGを選んで自動配置</button><input hidden type="file" id="autoImage" accept=".jpg,.jpeg,.png"></details>
-<button id="manualPlan">画像を選んで手動で位置合わせ</button></div>
+<button id="manualPlan">図面を選んで手動で位置合わせ</button></div>
+<button id="myLocation">現在地に戻る</button><p id="mapGPS" role="status"></p>
 <div class="mapTools"><select id="stones" aria-label="石番号"></select><button id="fit">全地点</button></div>
 <div id="stoneInfo"></div><button id="editStone" hidden>この石の入力を開く</button>
 <div id="alignHelp" role="status" hidden></div>
+<button id="cropPlan" hidden>図面の表示範囲を指定（四角形）</button>
 <div id="panes"><div id="drawing" hidden></div><div id="terrain" aria-label="地理院地図"></div></div>
 <div id="mapError" role="alert" hidden>背景地図を取得できません。通信状態をご確認ください。</div>
 <p id="mapCount"></p>
 <h2>平面図の重ね合わせ</h2>
-<button id="pickPlan">平面図を開く（PNG・JPEG・位置合わせ済みZIP）</button><input hidden type="file" id="planFile" accept=".jpg,.jpeg,.png,.zip">
+<div id="planDrop" tabindex="0"><button id="pickPlan">平面図を開く（SFC・PNG・JPEG・現場用ZIP）</button>
+<p>ここに図面をドラッグ＆ドロップするか、ボタンからファイルを選択してください。</p></div>
+<input hidden type="file" id="planFile" accept=".sfc,.jpg,.jpeg,.png,.zip">
 <div id="planTools" hidden>
 <div id="adjust" hidden>
 <label>不透明度 <output id="percent"></output><input id="opacity" type="range" min="0" max="100" value="65"></label>
@@ -67,4 +71,4 @@
 <dialog id="preview"><img alt="写真"><div class="row"><button id="remove">この写真を削除</button><button onclick="this.closest('dialog').close()">閉じる</button></div></dialog>
 <dialog id="export"><h2>現場ごとの書き出し</h2><p id="total"></p><p>現場名のフォルダに記録.json、転記用CSVと写真まとめを保存します。未入力の石は全件出力から除きます。</p><button class="primary" id="zip">全件をZIP保存</button><div class="row"><button id="single">この石だけZIP</button><button id="csv">全件・写真なし</button></div><p>記録はこのブラウザ内のみで保管します。試用データでお試しください。画面を閉じる前に書き出して内容をご確認ください。</p><button onclick="this.closest('dialog').close()">閉じる</button></dialog>
 <dialog id="sharebox"><h2>ZIPの準備ができました</h2><p id="filename"></p><button id="share" class="primary">共有先を選ぶ</button><div class="row"><button id="download">端末に保存</button><button onclick="this.closest('dialog').close()">閉じる</button></div></dialog>
-<script src="jszip.min.js"></script><script src="leaflet.js"></script><script src="proj4.js"></script><script src="app.js"></script><script src="map.js"></script></html>
+<script src="jszip.min.js"></script><script src="leaflet.js"></script><script src="proj4.js"></script><script src="app.js"></script><script src="sfc.js"></script><script src="map.js"></script></html>

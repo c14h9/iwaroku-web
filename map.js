@@ -1,7 +1,13 @@
 'use strict';
 (()=>{
 const main=document.querySelector('main'), footer=document.querySelector('footer')
-let map, tiles, pins, drawing, plan, project, data, selected, anchors=[], marks=[], revision=0
+let map, tiles, pins, drawing, plan, project, data, selected, anchors=[], marks=[], revision=0, livePosition, locationRequest=0
+let cropPoints=null
+$('cropPlan').onclick=()=>{
+ if(!drawing||!plan)return
+ cropPoints=[]
+ $('alignHelp').textContent='平面図上で、残したい範囲の対角2点を指定してください。'
+}
 const viewing=()=>$('viewer').hidden===false
 $('prepare').onclick=()=>showMap([],selectedSite,true,true)
 $('manualPlan').onclick=()=>$('planFile').click()
@@ -19,10 +25,29 @@ function display(on){
  window.scrollTo(0,0)
 }
 window.resetMapView=()=>{
+ locationRequest++;livePosition=null;$('myLocation').disabled=false;$('mapGPS').textContent=''
  clearPlan()
  map?.remove();map=tiles=pins=data=selected=null
  display(false)
  $('tabs').hidden=$('viewer').hidden=$('mapError').hidden=true
+}
+$('myLocation').onclick=()=>{
+ if(!map||!navigator.geolocation)return $('mapGPS').textContent='位置情報を利用できません。'
+ const id=++locationRequest, target=map
+ $('myLocation').disabled=true;$('mapGPS').textContent='現在地を取得中…'
+ navigator.geolocation.getCurrentPosition(({coords:c})=>{
+  if(id!==locationRequest||target!==map)return
+  $('myLocation').disabled=false
+  if(!validPoint(c.latitude,c.longitude))return $('mapGPS').textContent='表示範囲外の座標です。'
+  livePosition?.remove()
+  livePosition=L.circleMarker([c.latitude,c.longitude],{radius:8,color:'#fff',weight:3,fillColor:'#1676dc',fillOpacity:1,interactive:false}).addTo(map)
+  map.setView([c.latitude,c.longitude],Math.max(18,map.getZoom()),{animate:false})
+  $('mapGPS').textContent='現在地　水平精度 約'+Math.round(c.accuracy)+' m'
+ },e=>{
+  if(id!==locationRequest||target!==map)return
+  $('myLocation').disabled=false
+  $('mapGPS').textContent=e.code===1?'Safariの位置情報の利用を許可してください。':'現在地を取得できません。再試行してください。'
+ },{enableHighAccuracy:true,timeout:15000,maximumAge:0})
 }
 $('inputTab').onclick=()=>{if(map)display(false)}
 $('mapTab').onclick=()=>{
@@ -109,7 +134,7 @@ function picker(button,input,read){
   if(!file)return
   e.target.value=''
   const id=++revision
-  try{await read(file,id)}catch(err){console.warn(err);alert('ファイルを開けません。岩録の書き出し形式または画像をご確認ください。')}
+  try{await read(file,id)}catch(err){console.warn(err);alert('ファイルを開けません。'+(err.userMessage||'岩録の書き出し形式または図面をご確認ください。'))}
  }
 }
 picker('readSurvey','surveyFile',async(file,id)=>{
@@ -135,6 +160,7 @@ function removeDrawing(){
  map?.invalidateSize({pan:false})
 }
 function clearPlan(){
+ cropPoints=null;$('cropPlan').hidden=true
  revision++
  if(plan){plan.img.remove();URL.revokeObjectURL(plan.img.src)}
  plan=null;anchors=[]
@@ -144,6 +170,15 @@ function clearPlan(){
 }
 $('discard').onclick=clearPlan
 picker('pickPlan','planFile',loadPlan)
+const drop=$('planDrop')
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('dragging')}
+drop.ondragleave=()=>drop.classList.remove('dragging')
+drop.ondrop=async e=>{
+ e.preventDefault();drop.classList.remove('dragging')
+ if(e.dataTransfer.files.length!==1)return alert('図面は1ファイルずつ指定してください。')
+ const id=++revision
+ try{await loadPlan(e.dataTransfer.files[0],id)}catch(err){alert(err.userMessage||'図面を開けません。形式を確認してください。')}
+}
 picker('importSite','siteFile',(file,id)=>loadPlan(file,id,null,false,true))
 const origins=[[33,129.5],[33,131],[36,132+10/60],[33,133.5],[36,134+20/60],[36,136],[36,137+10/60],[36,138.5],[36,139+50/60],[40,140+50/60],[44,140.25],[44,142.25],[44,144.25],[26,142],[26,127.5],[26,124],[26,131],[20,136],[26,154]]
 origins.forEach((_,i)=>$('crs').add(new Option('JGD2011 平面直角座標系 第'+(i+1)+'系（m）',i+1)))
@@ -167,6 +202,10 @@ picker('autoPlace','autoImage',async(file,id)=>{
  })
 })
 async function loadPlan(file,id,geo=null,restore=false,importSite=false){
+ if(/\.sfc$/i.test(file.name)){
+  $('mapGPS').textContent='SFC図面を変換中…'
+  try{file=await sfcToPng(file)}finally{$('mapGPS').textContent=''}
+ }
  let saved
  const archive=file
  if(importSite||restore||/\.zip$/i.test(file.name)){
@@ -210,6 +249,7 @@ async function loadPlan(file,id,geo=null,restore=false,importSite=false){
  }finally{if(plan?.img!==img)URL.revokeObjectURL(img.src)}
 }
 function begin(){
+ cropPoints=null;$('cropPlan').hidden=false
  const {img,w,h}=plan
  img.remove();anchors=[];plan.south=null
  marks.forEach(m=>m.remove());marks=[]
@@ -235,6 +275,22 @@ function separated(p){
  return Math.hypot(p[2][0]-p[0][0],p[2][1]-p[0][1])>1&&L.latLng(p[1]).distanceTo(p[3])>0.1
 }
 function place(onPaper,ll){
+ if(cropPoints&&onPaper&&plan){
+  cropPoints.push([Math.max(0,Math.min(plan.w,ll.lng)),Math.max(0,Math.min(plan.h,plan.h-ll.lat))])
+  if(cropPoints.length===1){$('alignHelp').textContent='残したい範囲の反対側の点を指定してください。';return}
+  const [[x1,y1],[x2,y2]]=cropPoints
+  cropPoints=null
+  const left=Math.floor(Math.min(x1,x2)),top=Math.floor(Math.min(y1,y2)),w=Math.ceil(Math.abs(x2-x1)),h=Math.ceil(Math.abs(y2-y1))
+  if(w<10||h<10){promptPoint();return alert('10ピクセル以上の範囲を選んでください。')}
+  const c=document.createElement('canvas');c.width=w;c.height=h
+  c.getContext('2d').drawImage(plan.img,left,top,w,h,0,0,w,h)
+  const id=++revision
+  c.toBlob(async blob=>{
+   if(id!==revision||!blob)return
+   try{await loadPlan(new File([blob],'crop.png',{type:'image/png'}),id)}catch{alert('範囲を変更できません。')}
+  },'image/png')
+  return
+ }
  if(!aligning()||onPaper!==(anchors.length%2===0))return
  const v=onPaper?[ll.lng,plan.h-ll.lat]:[ll.lat,ll.lng]
  if(onPaper&&(v[0]<0||v[1]<0||v[0]>plan.w||v[1]>plan.h))return
@@ -246,6 +302,7 @@ function place(onPaper,ll){
  promptPoint()
 }
 function finish(){
+ cropPoints=null;$('cropPlan').hidden=true
  marks.forEach(m=>m.remove());marks=[]
  removeDrawing()
  const {img,w,h}=plan

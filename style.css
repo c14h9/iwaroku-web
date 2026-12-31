@@ -68,6 +68,9 @@ img{width:100%;display:block}
 #directTitle{display:block;overflow-wrap:anywhere}
 #start{margin-top:15px;font-size:17px}
 #planStatus{font-weight:bold}
+#planDrop{border:2px dashed #94b5aa;border-radius:12px;padding:12px;margin-top:10px}
+#planDrop.dragging{background:#d4f3d0;border-color:#086454}
+#myLocation{margin:8px 0}
 #active .row+.row,#start,#sites button,#obs,#survey select,#base+label{margin-top:10px}
 .field{min-width:0}
 .field>div{display:flex;gap:3px;margin-top:4px}
