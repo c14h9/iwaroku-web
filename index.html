@@ -42,7 +42,18 @@
 <div id="stoneInfo"></div><button id="editStone" hidden>この石の入力を開く</button>
 <div id="alignHelp" role="status" hidden></div>
 <button id="cropPlan" hidden>図面の表示範囲を指定（四角形）</button>
-<div id="panes"><div id="drawing" hidden></div><div id="terrain" aria-label="地理院地図"></div></div>
+<div id="panes"><div id="drawing" hidden></div><div id="terrainWrap"><div id="terrain" aria-label="地理院地図"></div>
+<div id="manualCorrection" hidden>
+<label class="correctionToggle"><input id="enableCorrection" type="checkbox">平面図を手動補正する</label>
+<div id="correctionControls" hidden>
+<label for="planAngle">回転（°・時計回り）</label>
+<div class="correctionValue"><input id="planAngleRange" aria-label="回転のスライダー" type="range" min="-180" max="180" step="0.1" value="0"><input id="planAngle" aria-label="回転角度" type="number" min="-180" max="180" step="0.1" value="0"></div>
+<label for="planScale">拡大・縮小（%）</label>
+<div class="correctionValue"><input id="planScaleRange" aria-label="拡大率のスライダー" type="range" min="10" max="500" step="0.1" value="100"><input id="planScale" aria-label="拡大率" type="number" min="10" max="500" step="0.1" value="100"></div>
+<p>図面の中央を基準に補正します。GPS・石の座標は変わりません。</p>
+<button id="resetCorrection">元の配置に戻す</button><button id="saveCorrection" class="primary">補正を保存</button>
+</div><p id="correctionStatus" role="status"></p>
+</div></div></div>
 <div id="mapError" role="alert" hidden>背景地図を取得できません。通信状態をご確認ください。</div>
 <p id="mapCount"></p>
 <h2>平面図の表示</h2>

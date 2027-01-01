@@ -3,6 +3,58 @@
 const main=document.querySelector('main'), footer=document.querySelector('footer')
 let map, tiles, pins, drawing, plan, project, data, selected, anchors=[], marks=[], revision=0, livePosition, locationRequest=0
 let cropPoints=null
+const defaultCorrection=()=>({angle:0,scale:1})
+function correctionValid(c){
+ return c&&Number.isFinite(c.angle)&&Math.abs(c.angle)<=180&&Number.isFinite(c.scale)&&c.scale>=.1&&c.scale<=5
+}
+function syncCorrection(){
+ const c=plan?.correction||defaultCorrection()
+ $('planAngle').value=$('planAngleRange').value=c.angle
+ $('planScale').value=$('planScaleRange').value=Number((c.scale*100).toFixed(4))
+}
+function corrected(){return plan&&(plan.correction.angle!==0||plan.correction.scale!==1)}
+$('enableCorrection').onchange=()=>{
+ $('correctionControls').hidden=!$('enableCorrection').checked
+}
+function changeCorrection(source,other){
+ if(!plan||aligning()||!$('enableCorrection').checked)return
+ $(other).value=$(source).value
+ const c={angle:Number($('planAngle').value),scale:Number($('planScale').value)/100}
+ if(!$('planAngle').value||!$('planScale').value||!correctionValid(c)){
+  $('correctionStatus').textContent='回転は−180〜180°、拡大率は10〜500%で指定してください。'
+  $('saveCorrection').disabled=true;return
+ }
+ plan.correction=c
+ $('saveCorrection').disabled=false
+ $('correctionStatus').textContent='未保存の補正です。「補正を保存」でこの現場に保存します。'
+ renderPlan()
+}
+for(const [a,b] of [['planAngle','planAngleRange'],['planScale','planScaleRange']]){
+ $(a).oninput=()=>changeCorrection(a,b)
+ $(b).oninput=()=>changeCorrection(b,a)
+}
+$('resetCorrection').onclick=()=>{
+ if(!plan||!$('enableCorrection').checked)return
+ plan.correction=defaultCorrection();syncCorrection();renderPlan()
+ $('saveCorrection').disabled=false
+ $('correctionStatus').textContent='元の配置に戻しました。保持する場合は「補正を保存」を押してください。'
+}
+$('saveCorrection').onclick=async()=>{
+ if(!plan||aligning()||$('saveCorrection').disabled)return
+ const id=revision,name=project,activePlan=plan
+ const correction={...plan.correction}
+ $('saveCorrection').disabled=true
+ try{
+  const archive=await planArchive()
+  if(id!==revision||plan!==activePlan)return
+  await io('pics','put',archive,planKey(name))
+  if(id===revision&&plan===activePlan){
+   const unchanged=plan.correction.angle===correction.angle&&plan.correction.scale===correction.scale
+   $('correctionStatus').textContent=unchanged?'この現場に補正を保存しました。':'保存後に変更があります。もう一度「補正を保存」を押してください。'
+  }
+ }catch{if(id===revision)$('correctionStatus').textContent='保存できません。端末の空き容量を確認してください。'}
+ finally{$('saveCorrection').disabled=false}
+}
 $('cropPlan').onclick=()=>{
  if(!drawing||!plan)return
  cropPoints=[]
@@ -146,6 +198,8 @@ function removeDrawing(){
  map?.invalidateSize({pan:false})
 }
 function clearPlan(){
+ $('manualCorrection').hidden=true;$('enableCorrection').checked=false;$('correctionControls').hidden=true
+ $('correctionStatus').textContent='';$('saveCorrection').disabled=false
  cropPoints=null;$('cropPlan').hidden=true
  revision++
  if(plan){plan.img.remove();URL.revokeObjectURL(plan.img.src)}
@@ -215,6 +269,7 @@ async function loadPlan(file,id,geo=null,restore=false,importSite=false){
   if(geo)saved={anchors:[[0,0],geo(0,0),[w,0],geo(w,0)],south:geo(0,h),opacity:100}
   if(saved?.south&&(!Array.isArray(saved.south)||!validPoint(...saved.south)))throw Error('座標')
   if(saved){
+   if(saved.correction!==undefined&&!correctionValid(saved.correction))throw Error('補正値')
    const p=saved.anchors
    if(!Array.isArray(p)||p.length!==4||!p.every((v,i)=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite)&&(i%2?validPoint(...v):v[0]>=0&&v[0]<=w&&v[1]>=0&&v[1]<=h))||!separated(p))throw Error('基準点')
   }
@@ -228,7 +283,7 @@ async function loadPlan(file,id,geo=null,restore=false,importSite=false){
    return
   }
   clearPlan()
-  plan={img,w,h,blob,south:saved?.south}
+  plan={img,w,h,blob,south:saved?.south,correction:saved?.correction?{angle:saved.correction.angle,scale:saved.correction.scale}:defaultCorrection()}
   $('planTools').hidden=false
   if(saved){
    anchors=saved.anchors;$('opacity').value=saved.opacity;finish();locate()
@@ -238,6 +293,7 @@ async function loadPlan(file,id,geo=null,restore=false,importSite=false){
  }finally{if(plan?.img!==img)URL.revokeObjectURL(img.src)}
 }
 function begin(){
+ plan.correction=defaultCorrection();$('manualCorrection').hidden=true
  cropPoints=null;$('cropPlan').hidden=false
  const {img,w,h}=plan
  img.remove();anchors=[];plan.south=null
@@ -298,6 +354,9 @@ function finish(){
  img.className='sheet';img.style.width=w+'px';img.style.height=h+'px'
  map.getPane('overlayPane').append(img)
  $('adjust').hidden=false
+ $('manualCorrection').hidden=false
+ syncCorrection()
+ $('correctionStatus').textContent=corrected()?'保存済みの補正を適用中です。':''
  renderPlan()
 }
 function renderPlan(){
@@ -308,7 +367,10 @@ function renderPlan(){
  const dx=x2-x,dy=y2-y,k=dx*dx+dy*dy
  const a=(dx*d.x+dy*d.y)/k,b=(dx*d.y-dy*d.x)/k
  const down=plan.south?map.project(plan.south).subtract(map.project(p)).divideBy(plan.h):L.point(-b,a)
- plan.img.style.transform='matrix('+[a,b,down.x,down.y,u.x-a*x+b*y,u.y-b*x-a*y].join(',')+')'
+ const base=new DOMMatrix([a,b,down.x,down.y,u.x-a*x+b*y,u.y-b*x-a*y])
+ const centre=base.transformPoint({x:plan.w/2,y:plan.h/2}),c=plan.correction
+ const transform=new DOMMatrix().translate(centre.x,centre.y).rotate(c.angle).scale(c.scale).translate(-centre.x,-centre.y).multiply(base)
+ plan.img.style.transform=transform.toString()
  plan.img.style.opacity=$('opacity').value/100
  $('percent').textContent=$('opacity').value+'%'
 }
@@ -324,7 +386,7 @@ function locate(){
 $('locatePlan').onclick=locate
 function planArchive(){
  const zip=new JSZip()
- zip.file('plan.json',JSON.stringify({project,anchors,south:plan.south,type:plan.blob.type,opacity:$('opacity').value}))
+ zip.file('plan.json',JSON.stringify({project,anchors,south:plan.south,correction:plan.correction,type:plan.blob.type,opacity:$('opacity').value}))
  zip.file('plan.image',plan.blob)
  return zip.generateAsync({type:'blob'})
 }
