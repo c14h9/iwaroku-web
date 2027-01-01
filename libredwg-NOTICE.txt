@@ -1,0 +1,5 @@
+LibreDWG-Web 0.10.5, GPL-3.0. See libredwg-COPYING.txt.
+https://github.com/mlightcad/libredwg-web/tree/v0.10.5
+Source: concatenate libredwg-source.tar.gz.part1 and part2 in order to recreate source.tar.gz, then extract.
+The WASM and glue files are unmodified npm 0.10.5 release files.
+The wrapper cad-dwg.js has only relative import paths changed to ./libredwg-web.js.

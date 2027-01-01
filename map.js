@@ -10,7 +10,6 @@ $('cropPlan').onclick=()=>{
 }
 const viewing=()=>$('viewer').hidden===false
 $('prepare').onclick=()=>showMap([],selectedSite,true,true)
-$('manualPlan').onclick=()=>$('planFile').click()
 const validPoint=(lat,lng)=>Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=85.05&&Math.abs(lng)<=180
 function point(r){
  const lat=String(r.緯度??'').trim(),lng=String(r.経度??'').trim()
@@ -25,6 +24,7 @@ function display(on){
  window.scrollTo(0,0)
 }
 window.resetMapView=()=>{
+ cadFile=null;$('cadFile').value='';$('cadName').textContent='';$('cadStatus').textContent=''
  locationRequest++;livePosition=null;$('myLocation').disabled=false;$('mapGPS').textContent=''
  clearPlan()
  map?.remove();map=tiles=pins=data=selected=null
@@ -169,43 +169,46 @@ function clearPlan(){
  $('planTools').hidden=$('adjust').hidden=true
 }
 $('discard').onclick=clearPlan
-picker('pickPlan','planFile',loadPlan)
 const drop=$('planDrop')
+let cadFile=null
+$('cadFile').onchange=e=>{cadFile=e.target.files[0]||null;$('cadName').textContent=cadFile?.name||'';$('cadStatus').textContent=''}
 drop.ondragover=e=>{e.preventDefault();drop.classList.add('dragging')}
 drop.ondragleave=()=>drop.classList.remove('dragging')
 drop.ondrop=async e=>{
  e.preventDefault();drop.classList.remove('dragging')
  if(e.dataTransfer.files.length!==1)return alert('図面は1ファイルずつ指定してください。')
- const id=++revision
- try{await loadPlan(e.dataTransfer.files[0],id)}catch(err){alert(err.userMessage||'図面を開けません。形式を確認してください。')}
+ cadFile=e.dataTransfer.files[0];$('cadFile').value='';$('cadName').textContent=cadFile.name
+ $('cadStatus').textContent='座標系を確認し「地理院地図に平面図を反映」を押してください。'
 }
 picker('importSite','siteFile',(file,id)=>loadPlan(file,id,null,false,true))
 const origins=[[33,129.5],[33,131],[36,132+10/60],[33,133.5],[36,134+20/60],[36,136],[36,137+10/60],[36,138.5],[36,139+50/60],[40,140+50/60],[44,140.25],[44,142.25],[44,144.25],[26,142],[26,127.5],[26,124],[26,131],[20,136],[26,154]]
 origins.forEach((_,i)=>$('crs').add(new Option('JGD2011 平面直角座標系 第'+(i+1)+'系（m）',i+1)))
-picker('autoPlace','autoImage',async(file,id)=>{
- const world=$('world').files[0],code=Number($('crs').value)
- if(!world||!code)return alert('座標系と座標ファイルを指定してください。')
- const stem=f=>f.name.replace(/\.[^.]+$/,'').toLowerCase()
- if(stem(world)!==stem(file))return alert('図面と座標ファイルの名前が一致しません。')
- const values=(await world.text()).trim().split(/\s+/).map(Number)
- const [a,d,b,e,c,f]=values
- if(values.length!==6||!values.every(Number.isFinite)||a*e===b*d)return alert('座標ファイルの6個の数値を確認してください。')
+$('applyCad').onclick=async()=>{
+ const file=cadFile,code=Number($('crs').value),name=project,id=++revision
+ if(!file||!code)return $('cadStatus').textContent='座標系と図面ファイルを指定してください。'
+ const specified=Number($('cadUnit').value)||null,swap=$('cadAxis').value==='ne'
+ $('applyCad').disabled=true;$('cadStatus').textContent='図面を読み込み中…'
+ try{
+ const cad=await readCad(file),unit=specified||cad.unit
+ if(!unit)throw Object.assign(Error(),{userMessage:'図面に単位の設定がありません。「図面の単位」でmまたはmmを指定してください。加工済み図面では元の座標への復元も必要です。'})
+ if(id!==revision||name!==project)return
  const origin=origins[code-1]
  const def=origin?'+proj=tmerc +lat_0='+origin[0]+' +lon_0='+origin[1]+' +k=0.9999 +ellps=GRS80 +units=m +no_defs':'EPSG:'+code
  const convert=proj4(def,'EPSG:4326')
- // World files give pixel centres. Convert outer corners to geographic coordinates.
- await loadPlan(file,id,(x,y)=>{
-  x-=0.5;y-=0.5
-  const [lng,lat]=convert.forward([a*x+b*y+c,d*x+e*y+f])
-  if(!validPoint(lat,lng)||lat<17||lat>47||lng<120||lng>156)throw Error('座標系を確認してください')
+ await loadPlan(cad.file,id,(x,y)=>{
+  let [east,north]=cad.coordinate(x,y).map(v=>v*unit)
+  if(swap)[east,north]=[north,east]
+  const [lng,lat]=convert.forward([east,north])
+  if(!validPoint(lat,lng)||lat<17||lat>47||lng<120||lng>156)throw Object.assign(Error(),{userMessage:'日本の範囲に配置できません。座標系・単位・座標の並び、元の実座標を確認してください。'})
   return [lat,lng]
  })
-})
+ if(!plan||project!==name)return
+ await io('pics','put',await planArchive(),planKey(name))
+ $('cadStatus').textContent='この現場に平面図を反映・保存しました。道路や既知点との一致を確認してください。'
+ }catch(e){$('cadStatus').textContent=e.userMessage||'図面を反映できません。形式や座標情報を確認してください。';console.warn(e)}
+ finally{$('applyCad').disabled=false}
+}
 async function loadPlan(file,id,geo=null,restore=false,importSite=false){
- if(/\.sfc$/i.test(file.name)){
-  $('mapGPS').textContent='SFC図面を変換中…'
-  try{file=await sfcToPng(file)}finally{$('mapGPS').textContent=''}
- }
  let saved
  const archive=file
  if(importSite||restore||/\.zip$/i.test(file.name)){

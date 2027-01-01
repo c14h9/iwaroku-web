@@ -75,9 +75,17 @@ window.sfcToPng=async file=>{
  }
  if(parts.length>1)fail('複数の部分図があるSFCは、対象部分図だけをCADから書き出してください。')
  expand(parts.length?defs.get(parts[0]):pending,new DOMMatrix())
+ if(warnings.size&&!confirm('SFCを簡易表示します。'+[...warnings].join('・')+'の表示は省略または近似です。CAD原図と比較してから位置を確認してください。続けますか？'))fail('取り込みを中止しました。')
+ return renderCadShapes(shapes,file.name,.001)
+}
+window.renderCadShapes=async(shapes,name,unit)=>{
+ const fail=msg=>{const e=Error(msg);e.userMessage=msg;throw e}
+ const rad=v=>v*Math.PI/180
  const pts=[]
  for(const s of shapes){
-  const a=s.pts||[[s.x,s.y],[s.x+s.width,s.y+s.height]]
+  const textWidth=s.width||Math.max(1,String(s.text).length)*s.height
+  const angle=rad(s.angle||0),co=Math.cos(angle),si=Math.sin(angle)
+  const a=s.pts||[[0,-s.height*.3],[textWidth,-s.height*.3],[0,s.height],[textWidth,s.height]].map(([x,y])=>[s.x+x*co-y*si,s.y+x*si+y*co])
   for(const [x,y] of a){
    const q=s.m.transformPoint({x,y})
    if(!Number.isFinite(q.x)||!Number.isFinite(q.y))fail('図形座標が不正です。')
@@ -110,8 +118,8 @@ window.sfcToPng=async file=>{
   }
   ctx.restore()
  }
- if(warnings.size&&!confirm('SFCを簡易表示します。'+[...warnings].join('・')+'の表示は省略または近似です。CAD原図と比較してから位置合わせしてください。続けますか？'))fail('取り込みを中止しました。')
  const blob=await new Promise(ok=>c.toBlob(ok,'image/png'))
  if(!blob)fail('SFCの画像変換に失敗しました。')
- return new File([blob],file.name.replace(/\.sfc$/i,'.png'),{type:'image/png'})
+ return {file:new File([blob],name.replace(/\.[^.]+$/,'.png'),{type:'image/png'}),unit,
+  coordinate:(x,y)=>[left+x/scale,top-y/scale],bounds:[left,top-c.height/scale,left+c.width/scale,top],width:c.width,height:c.height}
 }

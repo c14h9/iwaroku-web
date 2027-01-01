@@ -20,20 +20,23 @@
 <button id="importSite">平面図を取り込む（現場用ZIP）</button>
 <input type="file" id="siteFile" hidden accept=".zip">
 <button id="prepare">平面図の確認・位置合わせ</button>
-<p>現場名とフォルダの階層が一致する現場用ZIPを取り込めます。PNG・JPEGは「平面図の確認・位置合わせ」で準備できます。</p>
+<p>PCでは「平面図の確認・位置合わせ」からCAD図面を登録します。iPhoneには現場用ZIPで渡せます。</p>
 <button id="start" class="primary">調査開始</button><p>平面図なしでも開始できます。記録がある場合は続きから開きます。</p></section>
 <section><h2>位置図を作成</h2><p>岩録の書き出しデータを読み取り専用で開きます。現場の記録には追加されません。</p><button id="readSurvey">調査データを開く（ZIP・JSON）</button><input hidden type="file" id="surveyFile" accept=".zip,.json"></section></article>
 <article id="mapPanel" hidden>
 <section>
 <div id="viewer" hidden><button id="closeViewer">← 現場ページに戻る</button><h2 id="viewerName"></h2></div>
 <div id="prepTools" hidden>
-<p>画像だけの場合は地図を現場付近まで移動し、図面と地図で同じ2点を指定します。</p>
-<details><summary>座標付き画像を自動配置</summary>
-<p>ワールドファイルの座標系を指定し、対応する同名の画像と座標ファイルを選択してください。</p>
+<h3>座標付き図面を配置</h3>
+<p><small><a href="libredwg-NOTICE.txt" target="_blank" rel="noopener">DWG読込ライブラリ・ライセンス</a></small></p>
+<p>図面の座標系を指定してください。配置後は道路や既知点との一致を確認します。</p>
 <label>座標系<select id="crs"><option value="">選択してください</option><option value="4326">経度・緯度（度）</option><option value="3857">Webメルカトル（m）</option></select></label>
-<label>座標ファイル<input id="world" type="file" accept=".pgw,.jgw,.wld,.pngw,.jpgw,.jpegw"></label>
-<button id="autoPlace">PNG・JPEGを選んで自動配置</button><input hidden type="file" id="autoImage" accept=".jpg,.jpeg,.png"></details>
-<button id="manualPlan">図面を選んで手動で位置合わせ</button></div>
+<div id="planDrop" tabindex="0"><label>図面ファイル<input id="cadFile" type="file" accept=".dwg,.dxf,.sfc"></label>
+<p>DWG・DXF・SFCを選択、またはここにドラッグ＆ドロップしてください。</p><p id="cadName"></p></div>
+<label>図面の単位<select id="cadUnit"><option value="">図面の設定から自動取得</option><option value="1">m</option><option value="0.001">mm</option></select></label>
+<label>座標の並び<select id="cadAxis"><option value="en">CAD X＝東・Y＝北</option><option value="ne">CAD X＝北・Y＝東</option></select></label>
+<button id="applyCad" class="primary">地理院地図に平面図を反映</button>
+<p id="cadStatus" role="status"></p></div>
 <button id="myLocation">現在地に戻る</button><p id="mapGPS" role="status"></p>
 <div class="mapTools"><select id="stones" aria-label="石番号"></select><button id="fit">全地点</button></div>
 <div id="stoneInfo"></div><button id="editStone" hidden>この石の入力を開く</button>
@@ -42,17 +45,14 @@
 <div id="panes"><div id="drawing" hidden></div><div id="terrain" aria-label="地理院地図"></div></div>
 <div id="mapError" role="alert" hidden>背景地図を取得できません。通信状態をご確認ください。</div>
 <p id="mapCount"></p>
-<h2>平面図の重ね合わせ</h2>
-<div id="planDrop" tabindex="0"><button id="pickPlan">平面図を開く（SFC・PNG・JPEG・現場用ZIP）</button>
-<p>ここに図面をドラッグ＆ドロップするか、ボタンからファイルを選択してください。</p></div>
-<input hidden type="file" id="planFile" accept=".sfc,.jpg,.jpeg,.png,.zip">
+<h2>平面図の表示</h2>
 <div id="planTools" hidden>
 <div id="adjust" hidden>
 <label>不透明度 <output id="percent"></output><input id="opacity" type="range" min="0" max="100" value="65"></label>
 <button id="savePlan" hidden>この端末の現場に平面図を保存</button>
 <div class="row"><button id="locatePlan">図面全体</button><button id="exportPlan" class="primary">現場用ZIPを保存</button></div></div>
 <div class="row"><button id="restartPlan">位置合わせをやり直す</button><button id="discard">図面を外す</button></div></div>
-<p>図面と地図で共通する、離れた2点を順番に指定します。図面の縮尺・回転・位置を調整します。保存したZIPは同じ現場で再利用できます。GPSと重ね合わせは参考位置です。</p>
+<p>登録した平面図はこの端末の現場に保存されます。別の端末へは現場用ZIPで渡します。座標なしの図面や加工済みの座標は自動配置できません。</p>
 <p>背景地図の取得には通信が必要です。表示範囲のタイルを国土地理院から取得します。</p>
 </section></article>
 <article id="survey" hidden>
@@ -71,4 +71,4 @@
 <dialog id="preview"><img alt="写真"><div class="row"><button id="remove">この写真を削除</button><button onclick="this.closest('dialog').close()">閉じる</button></div></dialog>
 <dialog id="export"><h2>現場ごとの書き出し</h2><p id="total"></p><p>現場名のフォルダに記録.json、転記用CSVと写真まとめを保存します。未入力の石は全件出力から除きます。</p><button class="primary" id="zip">全件をZIP保存</button><div class="row"><button id="single">この石だけZIP</button><button id="csv">全件・写真なし</button></div><p>記録はこのブラウザ内のみで保管します。試用データでお試しください。画面を閉じる前に書き出して内容をご確認ください。</p><button onclick="this.closest('dialog').close()">閉じる</button></dialog>
 <dialog id="sharebox"><h2>ZIPの準備ができました</h2><p id="filename"></p><button id="share" class="primary">共有先を選ぶ</button><div class="row"><button id="download">端末に保存</button><button onclick="this.closest('dialog').close()">閉じる</button></div></dialog>
-<script src="jszip.min.js"></script><script src="leaflet.js"></script><script src="proj4.js"></script><script src="app.js"></script><script src="sfc.js"></script><script src="map.js"></script></html>
+<script src="jszip.min.js"></script><script src="leaflet.js"></script><script src="proj4.js"></script><script src="app.js"></script><script src="dxf-parser.js"></script><script src="sfc.js"></script><script src="cad.js"></script><script src="map.js"></script></html>
