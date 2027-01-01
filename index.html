@@ -88,7 +88,7 @@
 <div class="row"><button type="button" id="cancelFolder">キャンセル</button><button class="primary" id="addFolder">作成</button></div></form></dialog>
 <dialog id="preview"><img alt="写真"><div class="row"><button id="remove">この写真を削除</button><button onclick="this.closest('dialog').close()">閉じる</button></div></dialog>
 <dialog id="export"><h2>現場ごとの書き出し</h2><p id="total"></p><p>現場名のフォルダに記録.json、転記用CSVと写真まとめを保存します。未入力の石は全件出力から除きます。</p><details id="excelOptions"><summary>Excelを追加して書き出す</summary>
-<p>会社PCにある2つのひな形を選びます。入力用の値を置き換えたコピーをZIPに追加します。写真は「写真まとめ」に保存します。</p>
+<p>会社PCにある2つのひな形を選びます。入力用の値を置き換えたコピーをZIPに追加します。写真は石番号ごとの調査票の写真欄に撮影順で貼り付けます。3枚以上は欄内で分割します。元の写真も「写真まとめ」に保存します。</p>
 <label>落石エネルギー表<input type="file" id="energyFile" accept=".xlsx"></label>
 <label>落石調査表<input type="file" id="reportFile" accept=".xlsx"></label>
 <p>発生機構・運動形態が未記録の石には初期値を使います。EN表の計算欄は64件分です。路面標高や水平距離などの未入力値と計算条件はExcelで確認してください。</p>

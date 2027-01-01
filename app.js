@@ -403,7 +403,11 @@ for(const mode of ['zip','single','csv','excel'])$(mode).onclick=async()=>{
  const archive=new JSZip(),z=archive.folder(folder)
  if(mode==='excel'){
   $('total').textContent='Excelを作成中…'
-  await addWorkbooks(z,data,$('energyFile').files[0],$('reportFile').files[0])
+  await addWorkbooks(z,data,$('energyFile').files[0],$('reportFile').files[0],async id=>{
+   const blob=source?await id.async('blob'):await io('pics','get',id)
+   if(!blob)throw Error('写真が見つかりません。')
+   return blob
+  })
  }
  z.file('EN表_入力用.csv',csv(data,en))
  if(data.some(r=>r.水平距離))z.file('EN表_水平距離.csv',csv(data,['石番号','水平距離']))

@@ -14,17 +14,126 @@ async function readSurveyZip(file,name){
  return {records}
 }
 
-async function addWorkbooks(folder,data,energy,report){
+async function attachStonePhotos(book,path,sheet,records,page,photo){
+ const parse=s=>new DOMParser().parseFromString(s,'application/xml')
+ const serialize=d=>new XMLSerializer().serializeToString(d)
+ const ns='http://schemas.openxmlformats.org/package/2006/relationships'
+ const xdr='http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing'
+ const a='http://schemas.openxmlformats.org/drawingml/2006/main'
+ const rns='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+ const types='http://schemas.openxmlformats.org/package/2006/content-types'
+ const base=path.slice(0,path.lastIndexOf('/')+1)
+ const relPath=base+'_rels/'+path.split('/').pop()+'.rels'
+ const rel=book.file(relPath)?parse(await book.file(relPath).async('string')):parse('<Relationships xmlns="'+ns+'"/>')
+ const resolve=target=>{
+  const parts=(base+target).split('/'),out=[]
+  for(const p of parts)if(p==='..')out.pop();else if(p&&p!=='.')out.push(p)
+  return out.join('/')
+ }
+ let drawingRef=sheet.getElementsByTagName('drawing')[0]
+ let drawingPath
+ const content=parse(await book.file('[Content_Types].xml').async('string'))
+ if(drawingRef){
+  const id=drawingRef.getAttributeNS(rns,'id')
+  const link=[...rel.documentElement.children].find(x=>x.getAttribute('Id')===id)
+  if(!link)throw Error('写真欄の図形参照が見つかりません。')
+  drawingPath=resolve(link.getAttribute('Target'))
+ }else{
+  let n=1
+  while(book.file('xl/drawings/iwaroku'+n+'.xml'))n++
+  drawingPath='xl/drawings/iwaroku'+n+'.xml'
+  let id=1
+  while([...rel.documentElement.children].some(x=>x.getAttribute('Id')==='rId'+id))id++
+  const link=rel.createElementNS(ns,'Relationship')
+  for(const [k,v] of Object.entries({Id:'rId'+id,Type:rns+'/drawing',Target:'../drawings/iwaroku'+n+'.xml'}))link.setAttribute(k,v)
+  rel.documentElement.append(link)
+  drawingRef=sheet.createElementNS(sheet.documentElement.namespaceURI,'drawing')
+  drawingRef.setAttributeNS(rns,'r:id','rId'+id)
+  const following=[...sheet.documentElement.children].find(x=>['legacyDrawing','legacyDrawingHF','picture','oleObjects','controls','webPublishItems','tableParts','extLst'].includes(x.localName))
+  sheet.documentElement.insertBefore(drawingRef,following||null)
+  const override=content.createElementNS(types,'Override')
+  override.setAttribute('PartName','/'+drawingPath);override.setAttribute('ContentType','application/vnd.openxmlformats-officedocument.drawing+xml')
+  content.documentElement.append(override)
+ }
+ const drawing=book.file(drawingPath)?parse(await book.file(drawingPath).async('string')):parse('<xdr:wsDr xmlns:xdr="'+xdr+'" xmlns:a="'+a+'"/>')
+ const drawingRelPath=drawingPath.replace(/([^/]+)$/,'_rels/$1.rels')
+ const links=book.file(drawingRelPath)?parse(await book.file(drawingRelPath).async('string')):parse('<Relationships xmlns="'+ns+'"/>')
+ const starts=[4,22,59,77,114,132,169,187,224,242]
+ // Replace pictures inside the designated photo cells, retaining the stability diagrams.
+ for(const anchor of [...drawing.documentElement.children]){
+  const from=anchor.getElementsByTagNameNS(xdr,'from')[0]
+  if(!from)continue
+  const col=+from.getElementsByTagNameNS(xdr,'col')[0]?.textContent
+  const row=+from.getElementsByTagNameNS(xdr,'row')[0]?.textContent+1
+  const ours=[...anchor.getElementsByTagNameNS(xdr,'cNvPr')].some(x=>x.getAttribute('name')?.startsWith('岩録写真 '))
+  if(ours||col>=18&&col<35&&starts.some(n=>row>=n&&row<n+16))anchor.remove()
+ }
+ let id=Math.max(0,...[...drawing.getElementsByTagNameNS(xdr,'cNvPr')].map(x=>+x.getAttribute('id')))+1
+ let relId=1
+ const colWidths=Array.from({length:35},(_,i)=>{
+  const c=[...sheet.getElementsByTagName('col')].find(c=>+c.getAttribute('min')<=i+1&&+c.getAttribute('max')>=i+1)
+  const w=+(c?.getAttribute('width')||sheet.querySelector('sheetFormatPr')?.getAttribute('defaultColWidth')||8.43)
+  return Math.floor((256*w+Math.floor(128/7))/256*7)
+ })
+ const height=row=>+(sheet.querySelector('row[r="'+row+'"]')?.getAttribute('ht')||sheet.querySelector('sheetFormatPr')?.getAttribute('defaultRowHeight')||15)*4/3
+ const marker=(x,y)=>{
+  let col=0,row=1
+  while(col<colWidths.length-1&&x>=colWidths[col])x-=colWidths[col++]
+  while(y>=height(row)&&row<1048576)y-=height(row++)
+  return '<xdr:col>'+col+'</xdr:col><xdr:colOff>'+Math.round(x*9525)+'</xdr:colOff><xdr:row>'+(row-1)+'</xdr:row><xdr:rowOff>'+Math.round(y*9525)+'</xdr:rowOff>'
+ }
+ for(const [slot,start] of starts.entries()){
+  const record=records.get((page-1)*10+slot+1)
+  if(!record?.pics?.length)continue
+  if(!photo)throw Error('写真の読み込み処理が指定されていません。')
+  for(const [index,key] of record.pics.entries()){
+   const blob=await photo(key),url=URL.createObjectURL(blob),img=new Image()
+   try{img.src=url;await img.decode()}catch{throw Error('石番号 '+record.石番号+' の写真を読み込めません。')}finally{URL.revokeObjectURL(url)}
+   const bytes=new Uint8Array(await blob.arrayBuffer())
+   const ext=bytes[0]===255&&bytes[1]===216?'jpg':bytes[0]===137&&bytes[1]===80?'png':null
+   if(!ext)throw Error('写真はJPEGまたはPNGを使用してください。')
+   const half=index%2,items=Math.ceil((record.pics.length-half)/2),pos=Math.floor(index/2)
+   const columns=Math.ceil(Math.sqrt(items)),rows=Math.ceil(items/columns)
+   const top=start+half*8
+   const width=colWidths.slice(18,35).reduce((a,b)=>a+b,0)
+   const fullHeight=Array.from({length:8},(_,i)=>height(top+i)).reduce((a,b)=>a+b,0)
+   const cw=width/columns,ch=fullHeight/rows
+   const scale=Math.min((cw-8)/img.naturalWidth,(ch-8)/img.naturalHeight)
+   const w=img.naturalWidth*scale,h=img.naturalHeight*scale
+   const x=colWidths.slice(0,18).reduce((a,b)=>a+b,0)+(pos%columns)*cw+(cw-w)/2
+   const y=Array.from({length:top-1},(_,i)=>height(i+1)).reduce((a,b)=>a+b,0)+Math.floor(pos/columns)*ch+(ch-h)/2
+   while([...links.documentElement.children].some(x=>x.getAttribute('Id')==='rId'+relId))relId++
+   const rid='rId'+relId++
+   let media='iwaroku-'+page+'-'+record.石番号+'-'+(index+1),suffix=0
+   while(book.file('xl/media/'+media+'.'+ext))media='iwaroku-'+page+'-'+record.石番号+'-'+(index+1)+'-'+(++suffix)
+   book.file('xl/media/'+media+'.'+ext,bytes)
+   const link=links.createElementNS(ns,'Relationship')
+   for(const [k,v] of Object.entries({Id:rid,Type:rns+'/image',Target:'../media/'+media+'.'+ext}))link.setAttribute(k,v)
+   links.documentElement.append(link)
+   if(![...content.documentElement.children].some(x=>x.getAttribute('Extension')?.toLowerCase()===ext)){
+    const def=content.createElementNS(types,'Default')
+    def.setAttribute('Extension',ext);def.setAttribute('ContentType','image/'+(ext==='jpg'?'jpeg':'png'));content.documentElement.append(def)
+   }
+   const xml='<xdr:oneCellAnchor xmlns:xdr="'+xdr+'" xmlns:a="'+a+'" xmlns:r="'+rns+'"><xdr:from>'+marker(x,y)+'</xdr:from><xdr:ext cx="'+Math.round(w*9525)+'" cy="'+Math.round(h*9525)+'"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="'+id+++'" name="岩録写真 '+record.石番号+'-'+(index+1)+'"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="'+rid+'"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>'
+   drawing.documentElement.append(drawing.importNode(parse(xml).documentElement,true))
+  }
+ }
+ book.file(drawingPath,serialize(drawing));book.file(drawingRelPath,serialize(links))
+ book.file(relPath,serialize(rel));book.file('[Content_Types].xml',serialize(content))
+}
+
+
+async function addWorkbooks(folder,data,energy,report,photo){
  if(data.some(r=>+r.石番号>400))throw Error('この調査票は石番号1～400に対応しています。')
  if(data.length>64&&!confirm('EN表の計算欄は先頭64件分です。入力用シートと調査票には全件を転記します。続けますか？'))throw Error('Excel作成を中止しました。')
  for(const [file,isReport] of [[energy,false],[report,true]]){
-  const result=await makeWorkbook(file,data,isReport)
+  const result=await makeWorkbook(file,data,isReport,photo)
   folder.file(isReport?'落石調査表.xlsx':'落石エネルギー表.xlsx',result)
  }
 }
 
 // Edit only the relevant Open XML parts so drawings, styles and print settings survive.
-async function makeWorkbook(file,data,report){
+async function makeWorkbook(file,data,report,photo){
  const templateOnly=data==null
  data=data||[]
  const book=await JSZip.loadAsync(file)
@@ -138,6 +247,7 @@ async function makeWorkbook(file,data,report){
     }
    }
   }
+  if(report&&!templateOnly)await attachStonePhotos(book,paths[i],doc,byNo,i,photo)
   write(paths[i],doc)
  }
  workbook.querySelector('calcPr')?.setAttribute('fullCalcOnLoad','1')
