@@ -25,11 +25,21 @@ function correctionChanged(){
  $('correctionStatus').textContent='未保存の補正です。「補正を保存」でこの現場に保存します。'
  renderPlan()
 }
+// Keep gestures off Leaflet panes, including markers and gaps outside the sheet.
+const dragSurface=document.createElement('div')
+dragSurface.id='planDragSurface'
+dragSurface.onpointerdown=startPlanDrag
+dragSurface.onpointermove=movePlanDrag
+dragSurface.onpointerup=dragSurface.onpointercancel=endPlanDrag
+dragSurface.onlostpointercapture=e=>{if(planDrag?.id===e.pointerId)stopPlanDrag()}
+for(const type of ['touchstart','mousedown','click','dblclick','contextmenu']){
+ dragSurface.addEventListener(type,e=>{e.stopPropagation();if(e.cancelable)e.preventDefault()},{passive:false})
+}
 function stopPlanDrag(){
  const drag=planDrag
  if(!drag)return
  planDrag=null
- if(drag.img.hasPointerCapture(drag.id))drag.img.releasePointerCapture(drag.id)
+ if(dragSurface.hasPointerCapture(drag.id))dragSurface.releasePointerCapture(drag.id)
  if(map===drag.map&&drag.mapDragging)map.dragging.enable()
  $('terrain').classList.remove('dragging-plan')
 }
@@ -39,11 +49,11 @@ function startPlanDrag(e){
  if(!$('planAngle').checkValidity()||!$('planScale').checkValidity())return
  e.preventDefault();e.stopPropagation()
  stopPlanDrag()
- planDrag={id:e.pointerId,img:plan.img,map,mapDragging:map.dragging.enabled(),
+ planDrag={id:e.pointerId,map,mapDragging:map.dragging.enabled(),
   start:map.mouseEventToContainerPoint(e),offsetX:plan.correction.offsetX,offsetY:plan.correction.offsetY,
   unitsPerPixel:40075016.68557849/map.options.crs.scale(map.getZoom())}
  map.dragging.disable()
- plan.img.setPointerCapture(e.pointerId)
+ try{dragSurface.setPointerCapture(e.pointerId)}catch{stopPlanDrag();return}
  $('terrain').classList.add('dragging-plan')
 }
 function movePlanDrag(e){
@@ -401,9 +411,7 @@ function finish(){
  img.className='sheet';img.style.width=w+'px';img.style.height=h+'px'
  map.getPane('overlayPane').append(img)
  img.draggable=false
- img.onpointerdown=startPlanDrag;img.onpointermove=movePlanDrag
- img.onpointerup=img.onpointercancel=endPlanDrag;img.onlostpointercapture=stopPlanDrag
- img.ondblclick=e=>{if($('enableCorrection').checked){e.preventDefault();e.stopPropagation()}}
+ $('terrain').append(dragSurface)
  $('adjust').hidden=false
  $('manualCorrection').hidden=false
  syncCorrection()

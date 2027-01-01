@@ -130,8 +130,9 @@ main.mapping{max-width:1200px}
 .rockPin.chosen span{background:#b8420d;outline:2px solid #ffbc4c}
 #mapPanel .leaflet-tooltip{border:none;background:#962f12;color:white;font-weight:bold;border-radius:50%;padding:3px 6px}
 #mapPanel .leaflet-container img.sheet{position:absolute;top:0;left:0;max-width:none!important;max-height:none!important;pointer-events:none;transform-origin:0 0}
-#mapPanel .leaflet-container.plan-movable img.sheet{pointer-events:auto;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
-#mapPanel .leaflet-container.dragging-plan img.sheet{cursor:grabbing}
+#planDragSurface{display:none;position:absolute;inset:0;z-index:800;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.plan-movable #planDragSurface{display:block}
+.dragging-plan #planDragSurface{cursor:grabbing}
 #terrainWrap{position:relative;min-width:0;height:clamp(310px,55dvh,710px)}
 #terrainWrap #terrain{height:100%}
 #manualCorrection{position:absolute;right:8px;bottom:27px;z-index:1000;width:min(280px,calc(100% - 16px));max-height:calc(100% - 45px);overflow:auto;background:#fffffff2;box-shadow:0 2px 10px #0003;padding:9px;border-radius:10px}
@@ -146,3 +147,10 @@ main.mapping{max-width:1200px}
 #correctionStatus:empty{display:none}
 @media(max-width:720px){#panes.aligning{grid-template-columns:1fr}#panes.aligning>div{height:32dvh;min-height:175px}}
 
+
+@media(max-width:800px),(max-height:650px){
+ #terrainWrap{height:auto}
+ #terrainWrap #terrain{height:clamp(310px,55dvh,710px)}
+ #manualCorrection{position:static;margin:8px 0 0 auto;max-height:none;width:100%}
+ #manualCorrection .correctionToggle{justify-content:flex-end}
+}
