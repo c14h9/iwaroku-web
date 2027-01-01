@@ -2,32 +2,75 @@
 (()=>{
 const main=document.querySelector('main'), footer=document.querySelector('footer')
 let map, tiles, pins, drawing, plan, project, data, selected, anchors=[], marks=[], revision=0, livePosition, locationRequest=0
-let cropPoints=null
-const defaultCorrection=()=>({angle:0,scale:1})
+let cropPoints=null,planDrag=null
+// Translation is stored in Web Mercator metres, independent of map zoom.
+const defaultCorrection=()=>({angle:0,scale:1,offsetX:0,offsetY:0})
 function correctionValid(c){
- return c&&Number.isFinite(c.angle)&&Math.abs(c.angle)<=180&&Number.isFinite(c.scale)&&c.scale>=.1&&c.scale<=5
+ return c&&Number.isFinite(c.angle)&&Math.abs(c.angle)<=180&&Number.isFinite(c.scale)&&c.scale>=.1&&c.scale<=5&&
+  (c.offsetX===undefined&&c.offsetY===undefined||
+   Number.isFinite(c.offsetX)&&Number.isFinite(c.offsetY)&&Math.abs(c.offsetX)<=40075016.68557849&&Math.abs(c.offsetY)<=40075016.68557849)
 }
 function syncCorrection(){
  const c=plan?.correction||defaultCorrection()
  $('planAngle').value=$('planAngleRange').value=c.angle
  $('planScale').value=$('planScaleRange').value=Number((c.scale*100).toFixed(4))
 }
-function corrected(){return plan&&(plan.correction.angle!==0||plan.correction.scale!==1)}
+function corrected(){return plan&&(plan.correction.angle!==0||plan.correction.scale!==1||plan.correction.offsetX!==0||plan.correction.offsetY!==0)}
 $('enableCorrection').onchange=()=>{
+ stopPlanDrag()
  $('correctionControls').hidden=!$('enableCorrection').checked
+ $('terrain').classList.toggle('plan-movable',$('enableCorrection').checked)
 }
+function correctionChanged(){
+ $('correctionStatus').textContent='未保存の補正です。「補正を保存」でこの現場に保存します。'
+ renderPlan()
+}
+function stopPlanDrag(){
+ const drag=planDrag
+ if(!drag)return
+ planDrag=null
+ if(drag.img.hasPointerCapture(drag.id))drag.img.releasePointerCapture(drag.id)
+ if(map===drag.map&&drag.mapDragging)map.dragging.enable()
+ $('terrain').classList.remove('dragging-plan')
+}
+function startPlanDrag(e){
+ if(!plan||aligning()||!$('enableCorrection').checked||e.button!==0)return
+ if(!e.isPrimary){stopPlanDrag();return}
+ if(!$('planAngle').checkValidity()||!$('planScale').checkValidity())return
+ e.preventDefault();e.stopPropagation()
+ stopPlanDrag()
+ planDrag={id:e.pointerId,img:plan.img,map,mapDragging:map.dragging.enabled(),
+  start:map.mouseEventToContainerPoint(e),offsetX:plan.correction.offsetX,offsetY:plan.correction.offsetY,
+  unitsPerPixel:40075016.68557849/map.options.crs.scale(map.getZoom())}
+ map.dragging.disable()
+ plan.img.setPointerCapture(e.pointerId)
+ $('terrain').classList.add('dragging-plan')
+}
+function movePlanDrag(e){
+ if(!planDrag||e.pointerId!==planDrag.id)return
+ e.preventDefault();e.stopPropagation()
+ const d=map.mouseEventToContainerPoint(e).subtract(planDrag.start),factor=planDrag.unitsPerPixel
+ const c={...plan.correction,offsetX:planDrag.offsetX+d.x*factor,offsetY:planDrag.offsetY-d.y*factor}
+ if(!correctionValid(c))return
+ plan.correction=c;correctionChanged()
+}
+function endPlanDrag(e){
+ if(!planDrag||e.pointerId!==planDrag.id)return
+ e.preventDefault();e.stopPropagation();stopPlanDrag()
+}
+window.addEventListener('blur',stopPlanDrag)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPlanDrag()})
 function changeCorrection(source,other){
  if(!plan||aligning()||!$('enableCorrection').checked)return
  $(other).value=$(source).value
- const c={angle:Number($('planAngle').value),scale:Number($('planScale').value)/100}
+ const c={...plan.correction,angle:Number($('planAngle').value),scale:Number($('planScale').value)/100}
  if(!$('planAngle').value||!$('planScale').value||!correctionValid(c)){
   $('correctionStatus').textContent='回転は−180〜180°、拡大率は10〜500%で指定してください。'
   $('saveCorrection').disabled=true;return
  }
  plan.correction=c
  $('saveCorrection').disabled=false
- $('correctionStatus').textContent='未保存の補正です。「補正を保存」でこの現場に保存します。'
- renderPlan()
+ correctionChanged()
 }
 for(const [a,b] of [['planAngle','planAngleRange'],['planScale','planScaleRange']]){
  $(a).oninput=()=>changeCorrection(a,b)
@@ -35,6 +78,7 @@ for(const [a,b] of [['planAngle','planAngleRange'],['planScale','planScaleRange'
 }
 $('resetCorrection').onclick=()=>{
  if(!plan||!$('enableCorrection').checked)return
+ stopPlanDrag()
  plan.correction=defaultCorrection();syncCorrection();renderPlan()
  $('saveCorrection').disabled=false
  $('correctionStatus').textContent='元の配置に戻しました。保持する場合は「補正を保存」を押してください。'
@@ -49,7 +93,7 @@ $('saveCorrection').onclick=async()=>{
   if(id!==revision||plan!==activePlan)return
   await io('pics','put',archive,planKey(name))
   if(id===revision&&plan===activePlan){
-   const unchanged=plan.correction.angle===correction.angle&&plan.correction.scale===correction.scale
+   const unchanged=['angle','scale','offsetX','offsetY'].every(k=>plan.correction[k]===correction[k])
    $('correctionStatus').textContent=unchanged?'この現場に補正を保存しました。':'保存後に変更があります。もう一度「補正を保存」を押してください。'
   }
  }catch{if(id===revision)$('correctionStatus').textContent='保存できません。端末の空き容量を確認してください。'}
@@ -128,7 +172,7 @@ function showMap(records,name,readonly,prep=false){
   tiles.on('tileerror',()=>$('mapError').hidden=false).on('tileload',()=>$('mapError').hidden=true)
   L.control.scale({imperial:false}).addTo(map)
   pins=L.layerGroup().addTo(map)
-  map.on('click',e=>place(false,e.latlng)).on('zoomend moveend viewreset',renderPlan)
+  map.on('click',e=>place(false,e.latlng)).on('zoomstart',stopPlanDrag).on('zoomend moveend viewreset',renderPlan)
   map.setView([35.68,139.76],9)
  }
  map.invalidateSize()
@@ -198,6 +242,7 @@ function removeDrawing(){
  map?.invalidateSize({pan:false})
 }
 function clearPlan(){
+ stopPlanDrag();$('terrain').classList.remove('plan-movable','dragging-plan')
  $('manualCorrection').hidden=true;$('enableCorrection').checked=false;$('correctionControls').hidden=true
  $('correctionStatus').textContent='';$('saveCorrection').disabled=false
  cropPoints=null;$('cropPlan').hidden=true
@@ -283,7 +328,7 @@ async function loadPlan(file,id,geo=null,restore=false,importSite=false){
    return
   }
   clearPlan()
-  plan={img,w,h,blob,south:saved?.south,correction:saved?.correction?{angle:saved.correction.angle,scale:saved.correction.scale}:defaultCorrection()}
+  plan={img,w,h,blob,south:saved?.south,correction:saved?.correction?{angle:saved.correction.angle,scale:saved.correction.scale,offsetX:saved.correction.offsetX??0,offsetY:saved.correction.offsetY??0}:defaultCorrection()}
   $('planTools').hidden=false
   if(saved){
    anchors=saved.anchors;$('opacity').value=saved.opacity;finish();locate()
@@ -293,6 +338,8 @@ async function loadPlan(file,id,geo=null,restore=false,importSite=false){
  }finally{if(plan?.img!==img)URL.revokeObjectURL(img.src)}
 }
 function begin(){
+ stopPlanDrag();$('terrain').classList.remove('plan-movable','dragging-plan')
+ $('enableCorrection').checked=false;$('correctionControls').hidden=true
  plan.correction=defaultCorrection();$('manualCorrection').hidden=true
  cropPoints=null;$('cropPlan').hidden=false
  const {img,w,h}=plan
@@ -353,6 +400,10 @@ function finish(){
  const {img,w,h}=plan
  img.className='sheet';img.style.width=w+'px';img.style.height=h+'px'
  map.getPane('overlayPane').append(img)
+ img.draggable=false
+ img.onpointerdown=startPlanDrag;img.onpointermove=movePlanDrag
+ img.onpointerup=img.onpointercancel=endPlanDrag;img.onlostpointercapture=stopPlanDrag
+ img.ondblclick=e=>{if($('enableCorrection').checked){e.preventDefault();e.stopPropagation()}}
  $('adjust').hidden=false
  $('manualCorrection').hidden=false
  syncCorrection()
@@ -369,7 +420,8 @@ function renderPlan(){
  const down=plan.south?map.project(plan.south).subtract(map.project(p)).divideBy(plan.h):L.point(-b,a)
  const base=new DOMMatrix([a,b,down.x,down.y,u.x-a*x+b*y,u.y-b*x-a*y])
  const centre=base.transformPoint({x:plan.w/2,y:plan.h/2}),c=plan.correction
- const transform=new DOMMatrix().translate(centre.x,centre.y).rotate(c.angle).scale(c.scale).translate(-centre.x,-centre.y).multiply(base)
+ const pixelsPerUnit=map.options.crs.scale(map.getZoom())/40075016.68557849
+ const transform=new DOMMatrix().translate(c.offsetX*pixelsPerUnit,-c.offsetY*pixelsPerUnit).translate(centre.x,centre.y).rotate(c.angle).scale(c.scale).translate(-centre.x,-centre.y).multiply(base)
  plan.img.style.transform=transform.toString()
  plan.img.style.opacity=$('opacity').value/100
  $('percent').textContent=$('opacity').value+'%'
