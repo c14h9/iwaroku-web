@@ -1,7 +1,7 @@
 'use strict'
 const $=id=>document.getElementById(id), video=document.querySelector('video')
 const groups={setting:['現場名'],base:['石番号'],location:['緯度','経度','標高'],size:['高さ','幅','奥行'],geo:['勾配'],work:['予防工'],dimensions:['予防高高さ','予防高幅'],obs:['所見']}
-const fields=Object.values(groups).flat().slice(1), en=['石番号',...groups.size,'勾配','安定度','標高','路面']
+const fields=Object.values(groups).flat().slice(1), en=['石番号',...groups.size,'勾配','安定度','標高','路面','発生機構','運動形態']
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
 let db,current,rows=[],all=[],site='',urls=[],speech,busy=false,token=0,gpsId=0
 const say=s=>$('status').textContent=s
@@ -22,6 +22,21 @@ for(const [group,keys] of Object.entries(groups))for(const k of keys){
  }
  if(k==='調査日')continue
 }
+const mechanisms=['1.抜落ち（転石）型・・・下部が土砂の斜面','2-1.はく離型・・・受け盤、流れ盤の複合斜面で不連続面を持つ斜面','2-2.はく離（浮石）型・・・不連続面が水平か受け盤','2-3.はく離型・・・不連続面が流れ盤となっている斜面']
+const motions=['1.すべり運動','2.ころがり運動','3.飛跳運動']
+const mechanismFor=r=>mechanisms[r.形状==='浮石'?1:0]
+function withChoices(r){
+ return {...r,発生機構:r.発生機構||mechanismFor(r),運動形態:r.運動形態||motions[1]}
+}
+function showChoices(){
+ const values=withChoices(current)
+ for(const k of ['発生機構','運動形態'])$(k).value=values[k]
+ $('mechanismText').textContent=values.発生機構.split('・・・')[1]||''
+}
+for(const [key,options] of Object.entries({発生機構:mechanisms,運動形態:motions})){
+ for(const v of options)$(key).add(new Option(v,v))
+ $(key).onchange=()=>{current[key]=$(key).value;showChoices();save()}
+}
 const grades=[
  ['木で停止','完全に分離','近い将来必ず滑落すると考えられるもの'],
  ['急崖上で停止、または完全露出','下部の侵食が進行','時期は予測できないが、いずれ滑落すると考えられるもの'],
@@ -35,12 +50,13 @@ function renderGrades(){
  grades.forEach((g,i)=>{
   const l=document.createElement('label')
   l.innerHTML='<input type="radio" name="grade" value="'+(i+1)+'"><span><b>'+(i+1)+'：'+g[+floating]+'</b><em>'+g[2]+'</em></span><i class="grade-illustration '+(floating?'floating':'rolling')+' g'+(i+1)+'"></i>'
+  l.lastChild.style.backgroundPosition=(floating?'100%':'0%')+' '+i*25+'%'
   l.firstChild.checked=+current.安定度===i+1
   l.firstChild.onchange=()=>{current.安定度=String(i+1);save()}
   $('grades').append(l)
  })
 }
-$('形状').onchange=()=>{current.形状=$('形状').value;current.安定度='';renderGrades();save()}
+$('形状').onchange=()=>{current.形状=$('形状').value;current.発生機構=mechanismFor(current);showChoices();current.安定度='';renderGrades();save()}
 $('clearGrade').onclick=()=>{current.安定度='';renderGrades();save()}
 function resetGPS(){
  gpsId++;$('gps').disabled=false;$('accuracy').textContent=''
@@ -236,17 +252,17 @@ function openRow(r){
   if(r.形状)r.旧形状=r.形状
   r.形状=r.旧形状?'':'転石'
  }
- $('形状').value=r.形状;renderGrades()
+ $('形状').value=r.形状;showChoices();renderGrades()
  $('no').textContent='No. '+r.石番号
  say(valid(r)?'端末の記録　・　全 '+rows.length+' 件':'石番号を確認してください')
  gallery();window.scrollTo(0,0)
 }
 function create(){
  const n=Math.max(0,...rows.map(r=>valid(r)?+r.石番号:0))+1
- const r={id:crypto.randomUUID(),石番号:String(n),調査日:today(),現場名:site,形状:'転石',pics:[]}
+ const r={発生機構:mechanisms[0],運動形態:motions[1],id:crypto.randomUUID(),石番号:String(n),調査日:today(),現場名:site,形状:'転石',pics:[]}
  all.push(r);rows.push(r);openRow(r);save()
 }
-function filled(r){return r.pics.length||r.形状==='浮石'||r.安定度||fields.slice(1).some(k=>r[k])||r.旧形状||r.石種||r.周辺状況||r.水平距離||r.路面||r.落石高さ}
+function filled(r){return (r.発生機構&&r.発生機構!==mechanismFor(r))||(r.運動形態&&r.運動形態!==motions[1])||r.pics.length||r.形状==='浮石'||r.安定度||fields.slice(1).some(k=>r[k])||r.旧形状||r.石種||r.周辺状況||r.水平距離||r.路面||r.落石高さ}
 $('next').onclick=async()=>{if(busy||!valid(current))return say('処理中または石番号に誤りがあります');if(!filled(current))return say('写真、寸法、位置、所見のいずれかを入力してください');busy=true;try{if(await save())create()}finally{busy=false}}
 $('show').onclick=()=>{
  if(busy)return
@@ -343,26 +359,38 @@ $('snap').onclick=async()=>{
  finally{busy=$('snap').disabled=$('done').disabled=false}
 }
 let exportContext
-function showExport(name,records,record=null){
+function showExport(name,records,record=null,source=null){
  if(busy)return
  if(!record&&!records.some(filled))return alert('この現場には書き出せる調査記録がありません。')
- exportContext={site:name,rows:[...records],current:record}
+ exportContext={site:name,rows:[...records],current:record,source}
+ $('excelOptions').open=!!source
+ $('zip').hidden=$('csv').hidden=!!source
  $('single').hidden=!record
  $('total').textContent=name+'　'+records.filter(filled).length+' 件　 /　写真 '+records.reduce((n,r)=>n+r.pics.length,0)+' 枚'
  $('export').showModal()
 }
 $('out').onclick=()=>showExport(site,rows,current)
 $('projectExport').onclick=()=>showExport(selectedSite,all.filter(r=>r.現場名===selectedSite))
+$('surveyZip').onchange=async e=>{
+ const file=e.target.files[0],name=selectedSite
+ e.target.value=''
+ if(!file||busy)return
+ try{
+  const source=await readSurveyZip(file,name)
+  if(selectedSite===name)showExport(name,source.records,null,source)
+ }catch(err){alert(err.message)}
+}
 function csv(data,keys){
  const quote=v=>{let s=String(v??'');if(/^[=+@-]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
  return '\ufeff'+[keys,...data.map(r=>keys.map(k=>r[k]))].map(a=>a.map(quote).join(',')).join('\r\n')
 }
-for(const mode of ['zip','single','csv'])$(mode).onclick=async()=>{
+for(const mode of ['zip','single','csv','excel'])$(mode).onclick=async()=>{
  if(busy)return
  if(!exportContext)return
- const {site,rows,current}=exportContext
+ const {site,rows,current,source}=exportContext
+ if(mode==='excel'&&(!$('energyFile').files.length||!$('reportFile').files.length))return alert('2つのExcelひな形を選択してください。')
  if(mode==='single'&&!current)return
- const data=(mode==='single'?[current]:rows.filter(filled)).sort((a,b)=>a.石番号-b.石番号)
+ let data=(mode==='single'?[current]:rows.filter(r=>source||filled(r))).sort((a,b)=>a.石番号-b.石番号)
  if(!data.length)return alert('調査地点のみの記録は全件出力から除外します。個別に出力してください。')
  if(mode!=='single'&&data.length<rows.length&&!confirm('調査地点のみの記録を除いた'+data.length+'件を出力しますか？'))return
  if(!data.every(r=>valid(r,rows)))return alert('石番号に重複または入力誤りがあります')
@@ -371,13 +399,18 @@ for(const mode of ['zip','single','csv'])$(mode).onclick=async()=>{
  $('export').querySelectorAll('button').forEach(b=>b.disabled=true)
  try{
  const folder=site.replace(/[\\/:*?"<>|\x00-\x1F]/g,'_').replace(/[. ]+$/,'')||'現場'
+ data=data.map(withChoices)
  const archive=new JSZip(),z=archive.folder(folder)
+ if(mode==='excel'){
+  $('total').textContent='Excelを作成中…'
+  await addWorkbooks(z,data,$('energyFile').files[0],$('reportFile').files[0])
+ }
  z.file('EN表_入力用.csv',csv(data,en))
  if(data.some(r=>r.水平距離))z.file('EN表_水平距離.csv',csv(data,['石番号','水平距離']))
- z.file('落石調査票_入力用.csv',csv(data,['現場名',...groups.base,'形状',...groups.location,...groups.size,'勾配','安定度','予防工',...groups.dimensions,'所見']))
+ z.file('落石調査票_入力用.csv',csv(data,['現場名',...groups.base,'形状',...groups.location,...groups.size,'勾配','安定度','予防工',...groups.dimensions,'所見','発生機構','運動形態']))
  z.file('記録.json',JSON.stringify(data.map(({pics,...r})=>({...r,写真枚数:pics.length})),null,2))
  if(mode!=='csv')for(const r of data)for(const [i,id] of r.pics.entries()){
- const blob=await io('pics','get',id);if(!blob)throw Error()
+ const blob=source?await id.async('blob'):await io('pics','get',id);if(!blob)throw Error('写真が見つかりません。')
  z.file('写真まとめ/'+r.石番号+'-'+(i+1)+'.jpg',await blob.arrayBuffer())
  }
  const a=document.createElement('a')
@@ -396,7 +429,7 @@ for(const mode of ['zip','single','csv'])$(mode).onclick=async()=>{
  $('sharebox').onclose=()=>{$('share').onclick=$('download').onclick=null}
  $('sharebox').showModal()
  }else download()
- }catch{alert('書き出し失敗。1件ずつお試しください。')}finally{busy=false;$('export').oncancel=null;$('export').querySelectorAll('button').forEach(b=>b.disabled=false)}
+ }catch(err){alert('書き出し失敗。'+err.message)}finally{busy=false;$('export').oncancel=null;$('export').querySelectorAll('button').forEach(b=>b.disabled=false)}
 }
 const scope=location.pathname.endsWith('/')?location.pathname:location.pathname.slice(0,location.pathname.lastIndexOf('/')+1)
 const base=scope||'/'

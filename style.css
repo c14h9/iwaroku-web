@@ -159,3 +159,9 @@ main.mapping{max-width:1200px}
 #adjust>.row{gap:12px}
 
 #project .planNote{color:#000}
+
+.rockChoice,#excelOptions label{display:block;margin-top:12px}
+#mechanismText{font-size:14px;margin-top:4px}
+#excelOptions,#projectExport{margin-bottom:12px}
+#excelOptions input{font-size:13px}
+#export{max-height:90dvh;overflow:auto}
