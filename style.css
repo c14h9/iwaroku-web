@@ -154,3 +154,8 @@ main.mapping{max-width:1200px}
  #manualCorrection{position:static;margin:8px 0 0 auto;max-height:none;width:100%}
  #manualCorrection .correctionToggle{justify-content:flex-end}
 }
+
+#savePlan{margin-bottom:12px}
+#adjust>.row{gap:12px}
+
+#project .planNote{color:#000}
