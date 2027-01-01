@@ -103,7 +103,7 @@ function io(store,method,...args){
  tx.oncomplete=()=>ok(req.result);tx.onabort=()=>fail(tx.error)
  })
 }
-function valid(r){return /^[1-9]\d{0,7}$/.test(r.石番号)&&!rows.some(o=>o!==r&&o.石番号===r.石番号)}
+function valid(r,list=rows){return /^[1-9]\d{0,7}$/.test(r.石番号)&&!list.some(o=>o!==r&&o.石番号===r.石番号)}
 async function save(){
  const r=current
  $('no').textContent='No. '+(r.石番号||'—')
@@ -148,11 +148,15 @@ function showFolders(name){
  }
  $('projectName').textContent=leaf(name)
  $('folderName').value=''
- $('newFolder').open=false
+ if($('folderDialog').open)$('folderDialog').close()
  showChildren(name,$('folders'))
- const count=all.filter(r=>r.現場名===name&&filled(r)).length
- $('directTitle').textContent=($('folders').childElementCount?'「'+leaf(name)+'」直下で調査':parents.has(name)?'このフォルダで調査':'この現場で調査')+'　'+count+' 件'
 }
+$('newFolder').onclick=()=>{
+ $('folderName').value=leaf(selectedSite)
+ $('folderDialog').showModal()
+ $('folderName').focus();$('folderName').select()
+}
+$('cancelFolder').onclick=()=>$('folderDialog').close()
 let selectedSite=''
 function setup(){
  window.resetMapView?.()
@@ -338,17 +342,30 @@ $('snap').onclick=async()=>{
  catch{alert('写真の保存に失敗しました。空き容量をご確認ください。')}
  finally{busy=$('snap').disabled=$('done').disabled=false}
 }
-$('out').onclick=()=>{if(!busy){$('total').textContent=site+'　'+rows.filter(filled).length+' 件　 /　写真 '+rows.reduce((n,r)=>n+r.pics.length,0)+' 枚';$('export').showModal()}}
+let exportContext
+function showExport(name,records,record=null){
+ if(busy)return
+ if(!record&&!records.some(filled))return alert('この現場には書き出せる調査記録がありません。')
+ exportContext={site:name,rows:[...records],current:record}
+ $('single').hidden=!record
+ $('total').textContent=name+'　'+records.filter(filled).length+' 件　 /　写真 '+records.reduce((n,r)=>n+r.pics.length,0)+' 枚'
+ $('export').showModal()
+}
+$('out').onclick=()=>showExport(site,rows,current)
+$('projectExport').onclick=()=>showExport(selectedSite,all.filter(r=>r.現場名===selectedSite))
 function csv(data,keys){
  const quote=v=>{let s=String(v??'');if(/^[=+@-]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
  return '\ufeff'+[keys,...data.map(r=>keys.map(k=>r[k]))].map(a=>a.map(quote).join(',')).join('\r\n')
 }
 for(const mode of ['zip','single','csv'])$(mode).onclick=async()=>{
  if(busy)return
+ if(!exportContext)return
+ const {site,rows,current}=exportContext
+ if(mode==='single'&&!current)return
  const data=(mode==='single'?[current]:rows.filter(filled)).sort((a,b)=>a.石番号-b.石番号)
  if(!data.length)return alert('調査地点のみの記録は全件出力から除外します。個別に出力してください。')
  if(mode!=='single'&&data.length<rows.length&&!confirm('調査地点のみの記録を除いた'+data.length+'件を出力しますか？'))return
- if(!data.every(valid))return alert('石番号に重複または入力誤りがあります')
+ if(!data.every(r=>valid(r,rows)))return alert('石番号に重複または入力誤りがあります')
  busy=true
  $('export').oncancel=e=>e.preventDefault()
  $('export').querySelectorAll('button').forEach(b=>b.disabled=true)

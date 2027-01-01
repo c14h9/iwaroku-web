@@ -56,17 +56,19 @@ img{width:100%;display:block}
 @media(orientation:landscape) and (max-height:520px){#cam[open]{grid-template-columns:105px 1fr 95px;grid-template-rows:100%}#cam .row{display:block}}
 [hidden]{display:none!important}
 #site,#sites button,#total{overflow-wrap:anywhere}
-#projectName{display:block;overflow-wrap:anywhere;font-size:22px}
+#projectName{display:block;overflow-wrap:anywhere;font-size:24px;margin:0 0 14px}
 #register,#prepare,#savePlan{margin-top:10px}
 #sites button,#folders button{justify-content:space-between;text-align:left;overflow-wrap:anywhere}
 #sites button::after,#folders button::after{content:'›';font-size:20px}
 #ancestors{display:flex;flex-wrap:wrap;align-items:center;margin-top:10px;gap:4px}
 #ancestors button{width:auto;max-width:100%;padding:4px 8px;background:transparent;text-decoration:underline;overflow-wrap:anywhere}
 #folders button{margin-top:7px}
-#newFolder{padding:10px 0 0;margin:8px 0 0;border-radius:0;box-shadow:none;color:#12594c}
-#newFolder summary{padding:10px 0}
-#directTitle{display:block;overflow-wrap:anywhere}
-#start{margin-top:15px;font-size:17px}
+#newFolder{margin:12px 0 0}
+#project #start{min-height:78px;font-size:26px;font-weight:750;margin:0;padding:17px}
+#backSites{margin-bottom:12px}
+#ancestors:empty{display:none}
+#ancestors:not(:empty){margin-bottom:12px}
+#folderDialog form>.row{margin-top:18px}
 #planStatus{font-weight:bold}
 #planDrop{border:2px dashed #94b5aa;border-radius:12px;padding:12px;margin-top:10px}
 #planDrop.dragging{background:#d4f3d0;border-color:#086454}

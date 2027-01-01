@@ -10,19 +10,19 @@
 <form id="registerForm"><div id="setting"></div><button id="register" class="primary" disabled>現場を登録</button></form></section>
 <section><h2>登録済み現場</h2><p id="notice" role="status">保存済みの現場を確認中…</p><div id="sites"></div></section></article>
 <article id="project" hidden>
-<section><button id="backSites">← 現場一覧に戻る</button>
-<nav id="ancestors" aria-label="上の階層"></nav><h2 id="projectName"></h2>
-<div id="folders"></div>
-<details id="newFolder"><summary>＋ サブフォルダを作成</summary>
-<form id="folderForm"><label>フォルダ名<input id="folderName" placeholder="斜面番号など" required></label>
-<button class="primary" id="addFolder">作成して開く</button></form></details></section>
-<section><h2 id="directTitle">この現場で調査</h2><p id="planStatus" role="status"></p>
-<button id="importSite">平面図を取り込む（現場用ZIP）</button>
+<button id="backSites">← 現場一覧に戻る</button>
+<nav id="ancestors" aria-label="上の階層"></nav>
+<section><h2>現場名</h2><h3 id="projectName"></h3>
+<button id="start" class="primary">調査開始</button>
+<button id="newFolder">＋ サブフォルダを作成</button>
+<div id="folders"></div></section>
+<section><h2>平面図管理</h2><p id="planStatus" role="status"></p>
+<button id="importSite">平面図を国土地理院地図に反映させる</button>
+<p>※会社PCで地理院地図に反映させた図面データを、iPhone上に表示させます</p>
 <input type="file" id="siteFile" hidden accept=".zip">
 <button id="prepare">平面図の確認・位置合わせ</button>
-<p>PCでは「平面図の確認・位置合わせ」からCAD図面を登録します。iPhoneには現場用ZIPで渡せます。</p>
-<button id="start" class="primary">調査開始</button><p>平面図なしでも開始できます。記録がある場合は続きから開きます。</p></section>
-<section><h2>位置図を作成</h2><p>岩録の書き出しデータを読み取り専用で開きます。現場の記録には追加されません。</p><button id="readSurvey">調査データを開く（ZIP・JSON）</button><input hidden type="file" id="surveyFile" accept=".zip,.json"></section></article>
+<p>※地理院地図に平面図を反映させるための「現場用zip」を作成します</p></section>
+<section><h2>調査データ書き出し</h2><button id="projectExport" class="primary">調査データ書き出し</button></section></article>
 <article id="mapPanel" hidden>
 <section>
 <div id="viewer" hidden><button id="closeViewer">← 現場ページに戻る</button><h2 id="viewerName"></h2></div>
@@ -68,6 +68,9 @@
 <aside id="voice" hidden role="status"><span></span><button id="keyboard">キーボード入力</button><button id="dismiss">閉じる</button></aside><footer hidden><div><div id="status" role="status">準備中</div><div class="row"><button id="out">書き出し</button><button class="primary" id="next">保存して次の石へ　→</button></div></div></footer>
 <dialog id="cam"><div class="row"><b id="counter"></b><button id="done">撮影終了</button></div><div id="res"></div><video playsinline muted autoplay></video><button id="snap" aria-label="撮影"></button></dialog>
 <dialog id="records"><h2>記録一覧</h2><button onclick="this.closest('dialog').close()">閉じる</button><div id="list"></div></dialog>
+<dialog id="folderDialog"><h2>サブフォルダを作成</h2>
+<form id="folderForm"><label>サブフォルダ名<input id="folderName" required></label>
+<div class="row"><button type="button" id="cancelFolder">キャンセル</button><button class="primary" id="addFolder">作成</button></div></form></dialog>
 <dialog id="preview"><img alt="写真"><div class="row"><button id="remove">この写真を削除</button><button onclick="this.closest('dialog').close()">閉じる</button></div></dialog>
 <dialog id="export"><h2>現場ごとの書き出し</h2><p id="total"></p><p>現場名のフォルダに記録.json、転記用CSVと写真まとめを保存します。未入力の石は全件出力から除きます。</p><button class="primary" id="zip">全件をZIP保存</button><div class="row"><button id="single">この石だけZIP</button><button id="csv">全件・写真なし</button></div><p>記録はこのブラウザ内のみで保管します。試用データでお試しください。画面を閉じる前に書き出して内容をご確認ください。</p><button onclick="this.closest('dialog').close()">閉じる</button></dialog>
 <dialog id="sharebox"><h2>ZIPの準備ができました</h2><p id="filename"></p><button id="share" class="primary">共有先を選ぶ</button><div class="row"><button id="download">端末に保存</button><button onclick="this.closest('dialog').close()">閉じる</button></div></dialog>

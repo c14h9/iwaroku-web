@@ -137,20 +137,6 @@ function picker(button,input,read){
   try{await read(file,id)}catch(err){console.warn(err);alert('ファイルを開けません。'+(err.userMessage||'岩録の書き出し形式または図面をご確認ください。'))}
  }
 }
-picker('readSurvey','surveyFile',async(file,id)=>{
- let json
- if(/\.zip$/i.test(file.name)){
-  const zip=await JSZip.loadAsync(file), entries=zip.file(/(^|\/)記録\.json$/)
-  if(entries.length!==1)throw Error('記録.json')
-  json=await entries[0].async('string')
- }else json=await file.text()
- const records=JSON.parse(json.replace(/^\uFEFF/,''))
- if(!Array.isArray(records)||!records.length||records.some(r=>!r||r.石番号==null||r.現場名!==records[0].現場名))throw Error('現場')
- if(id!==revision||$('project').hidden)return
- const name=String(records[0].現場名||'旧記録')
- if(name!==selectedSite)return alert('この調査データの現場名は「'+name+'」です。同じ名前の現場を選択してください。')
- showMap(records,name,true)
-})
 
 function aligning(){return !!plan&&anchors.length<4}
 function removeDrawing(){
