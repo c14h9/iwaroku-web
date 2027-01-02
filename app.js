@@ -302,11 +302,35 @@ function frame(w,h){
  const short=size===4608?2592:960
  return w>=h?[size,short]:[short,size]
 }
-try{$('limit').value=localStorage.getItem('jpgSize')||'4608'}catch{}
-$('limit').onchange=()=>{try{localStorage.setItem('jpgSize',$('limit').value)}catch{}}
+const photoPreference='jpgSizeWG80'
+try{
+ const saved=localStorage.getItem(photoPreference)
+ if(['1280','4608','1600'].includes(saved))$('limit').value=saved
+}catch{}
+$('limit').onchange=()=>{try{localStorage.setItem(photoPreference,$('limit').value)}catch{}}
 video.onresize=()=>{
  const w=video.videoWidth,h=video.videoHeight
  if(w&&h)$('res').textContent='映像 '+w+'×'+h+' → JPG '+frame(w,h).join('×')
+}
+async function encodePhoto(canvas,matchWG80){
+ const encode=async quality=>{
+  const blob=await new Promise(ok=>canvas.toBlob(ok,'image/jpeg',quality))
+  if(blob?.type!=='image/jpeg')throw Error('JPEG変換に失敗しました')
+  return blob
+ }
+ if(!matchWG80)return encode(.9)
+ // Keep the closest encoding, including when the browser rounds quality levels.
+ const target=250000
+ let low=1,high=98,quality=85,best
+ while(low<=high){
+  const blob=await encode(quality/100)
+  if(!best||Math.abs(blob.size-target)<Math.abs(best.size-target))best=blob
+  if(Math.abs(best.size-target)<=12500)break
+  if(blob.size>target)high=quality-1
+  else low=quality+1
+  quality=Math.floor((low+high)/2)
+ }
+ return best
 }
 async function add(source){
  const w=source.videoWidth||source.naturalWidth,h=source.videoHeight||source.naturalHeight
@@ -316,8 +340,7 @@ async function add(source){
  const ratio=Math.min(W/w,H/h),ctx=c.getContext('2d')
  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H)
  ctx.drawImage(source,(W-w*ratio)/2,(H-h*ratio)/2,w*ratio,h*ratio)
- const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.9))
- if(!blob||blob.type!=='image/jpeg')throw Error()
+ const blob=await encodePhoto(c,$('limit').value==='1280')
  c.width=c.height=1
  const id=crypto.randomUUID()
  await io('pics','put',blob,id);current.pics.push(id)
@@ -344,7 +367,8 @@ $('shoot').onclick=async()=>{
  const t=++token
  try{
  $('cam').showModal();count();$('snap').disabled=true
- const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:4608},height:{ideal:2592},aspectRatio:{ideal:$('limit').value==='1280'?4/3:16/9}},audio:false})
+ const wg80=$('limit').value==='1280'
+ const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:wg80?1280:4608},height:{ideal:wg80?960:2592},aspectRatio:{ideal:wg80?4/3:16/9}},audio:false})
  if(t!==token){stream.getTracks().forEach(track=>track.stop());return}
  video.srcObject=stream;await video.play();$('snap').disabled=false
  }catch{if(t===token){stop();alert('カメラを利用できません。HTTPSとカメラの許可をご確認ください。「写真を追加」も使えます。')}}
