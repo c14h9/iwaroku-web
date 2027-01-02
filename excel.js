@@ -1,4 +1,38 @@
 'use strict'
+const templateInputs=['templateZip','energyFile','reportFile']
+for(const id of templateInputs)document.getElementById(id).onchange=()=>{
+ if(id==='templateZip')$('energyFile').value=$('reportFile').value=''
+ else $('templateZip').value=''
+ $('templateState').textContent='選択したひな形で出力します。'
+}
+async function getTemplates(){
+ const file=$('templateZip').files[0]
+ if(file){
+  const zip=await JSZip.loadAsync(file)
+  const find=async name=>{
+   const item=zip.file(name)
+   if(!item)throw Error('ひな形ZIPにはEN表.xlsxと落石調査表.xlsxが必要です。')
+   return item.async('blob')
+  }
+  return {energy:await find('EN表.xlsx'),report:await find('落石調査表.xlsx')}
+ }
+ const energy=$('energyFile').files[0],report=$('reportFile').files[0]
+ if(energy&&report)return {energy,report}
+ if(!energy&&!report){
+  const saved=await io('pics','get','excel-templates-v1')
+  if(saved)return saved
+ }
+ $('excelOptions').open=true
+ throw Error('Excelひな形の設定で、ひな形ZIPまたはExcel 2冊を選んでください。')
+}
+async function rememberTemplates(pair){
+ if(!templateInputs.some(k=>$(k).files.length))return
+ try{
+  await io('pics','put',{energy:pair.energy.slice(),report:pair.report.slice()},'excel-templates-v1')
+  for(const id of templateInputs)$(id).value=''
+ }catch{alert('ひな形を端末に保存できませんでした。次回も選択してください。')}
+}
+
 async function readSurveyZip(file,name){
  const zip=await JSZip.loadAsync(file)
  const entries=zip.file(/^(?:[^/]+\/)?記録\.json$/)
@@ -65,6 +99,8 @@ async function attachStonePhotos(book,path,sheet,records,page,photo){
   if(!from)continue
   const col=+from.getElementsByTagNameNS(xdr,'col')[0]?.textContent
   const row=+from.getElementsByTagNameNS(xdr,'row')[0]?.textContent+1
+  const last=Math.max(...records.keys())-(page-1)*10
+  if(row>1+55*Math.ceil(last/2)){anchor.remove();continue}
   const ours=[...anchor.getElementsByTagNameNS(xdr,'cNvPr')].some(x=>x.getAttribute('name')?.startsWith('岩録写真 '))
   if(ours||col>=18&&col<35&&starts.some(n=>row>=n&&row<n+16))anchor.remove()
  }
@@ -125,10 +161,9 @@ async function attachStonePhotos(book,path,sheet,records,page,photo){
 
 async function addWorkbooks(folder,data,energy,report,photo){
  if(data.some(r=>+r.石番号>400))throw Error('この調査票は石番号1～400に対応しています。')
- if(data.length>64&&!confirm('EN表の計算欄は先頭64件分です。入力用シートと調査票には全件を転記します。続けますか？'))throw Error('Excel作成を中止しました。')
  for(const [file,isReport] of [[energy,false],[report,true]]){
   const result=await makeWorkbook(file,data,isReport,photo)
-  folder.file(isReport?'落石調査表.xlsx':'落石エネルギー表.xlsx',result)
+  folder.file(isReport?'落石調査表.xlsx':'EN表.xlsx',result)
  }
 }
 
@@ -141,7 +176,12 @@ async function makeWorkbook(file,data,report,photo){
  const read=async path=>{
   const part=book.file(path)
   if(!part)mismatch()
-  const xml=new DOMParser().parseFromString(await part.async('string'),'application/xml')
+  // Some Excel writers prefix SpreadsheetML elements with x:.
+  let text=await part.async('string')
+  if(text.includes('xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"')){
+   text=text.replace(/<(\/?)x:/g,'<$1').replace('xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"','xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"')
+  }
+  const xml=new DOMParser().parseFromString(text,'application/xml')
   if(xml.querySelector('parsererror'))mismatch()
   return xml
  }
@@ -153,7 +193,10 @@ async function makeWorkbook(file,data,report,photo){
  }
  const workbook=await read('xl/workbook.xml'),sheets=[...workbook.querySelectorAll('sheet')]
  const rel=await read('xl/_rels/workbook.xml.rels')
- const paths=sheets.map(s=>'xl/'+rel.querySelector('[Id="'+s.getAttribute('r:id')+'"]').getAttribute('Target'))
+ const paths=sheets.map(s=>{
+  const target=rel.querySelector('[Id="'+s.getAttribute('r:id')+'"]').getAttribute('Target')
+  return target.startsWith('/')?target.slice(1):'xl/'+target
+ })
  if(sheets[0].getAttribute('name')!=='入力用'||sheets.length!==(report?42:2)||sheets[1].getAttribute('name')!==(report?'1～10':'1'))mismatch()
  const tablePath='xl/tables/table1.xml',table=await read(tablePath)
  const cols=table.querySelector('tableColumns')
@@ -161,13 +204,18 @@ async function makeWorkbook(file,data,report,photo){
  if(![8,10].includes(cols.children.length)||[...cols.children].some((c,i)=>c.getAttribute('name')!==headers[i]))mismatch()
  const input=await read(paths[0]),sheetData=input.querySelector('sheetData')
  const rowMap=new Map([...sheetData.children].map(r=>[+r.getAttribute('r'),r]))
- const end=Math.max(+table.documentElement.getAttribute('ref').split(/[HJ]/).pop(),report?402:150,...data.map(r=>+r.石番号+2))
+ const maxNo=templateOnly?(report?400:148):Math.max(...data.map(r=>+r.石番号))
+ const end=maxNo+2
+ for(const [n,row] of rowMap)if(n>end){
+  for(const c of [...row.children])if(/^[A-J]\d+$/.test(c.getAttribute('r')))c.remove()
+  if(!row.children.length)row.remove()
+ }
  if(!Number.isInteger(end)||end<3||end>402)mismatch()
  for(let i=cols.children.length;i<10;i++)cols.append(node(table,'tableColumn',{id:i+1,name:headers[i]}))
  cols.setAttribute('count',10)
  for(const e of table.querySelectorAll('table,autoFilter'))e.setAttribute('ref','A2:J'+end)
  write(tablePath,table)
- input.querySelector('dimension').setAttribute('ref','A2:L'+end)
+ input.querySelector('dimension')?.setAttribute('ref','A2:L'+Math.max(8,end))
  const widths=input.querySelector('cols')
  for(const col of [...widths.children]){
   const lo=+col.getAttribute('min'),hi=+col.getAttribute('max')
@@ -210,15 +258,68 @@ async function makeWorkbook(file,data,report,photo){
   }
  }
  write(paths[0],input)
- for(let i=1;i<=(report?40:1);i++){
-  const doc=await read(paths[i])
+ const pages=templateOnly?(report?40:1):Math.ceil(maxNo/(report?10:64))
+ const manifest=await read('[Content_Types].xml')
+ if(report){
+  const lastTitle=((pages-1)*10+1)+'～'+maxNo
+  sheets[pages].setAttribute('name',lastTitle)
+  for(let i=pages+1;i<=(templateOnly?40:41);i++){
+   sheets[i].remove()
+   rel.querySelector('[Id="'+sheets[i].getAttribute('r:id')+'"]').remove()
+   const sheetRel=paths[i].replace('worksheets/','worksheets/_rels/')+'.rels'
+   const remove=path=>{
+    book.remove(path)
+    manifest.querySelector('[PartName="/'+path+'"]')?.remove()
+   }
+   if(book.file(sheetRel)){
+    for(const link of (await read(sheetRel)).documentElement.children){
+     const path=link.getAttribute('Target').replace(/^\.\.\//,'xl/')
+     if(path.startsWith('xl/drawings/')){
+      remove(path);remove(path.replace('drawings/','drawings/_rels/')+'.rels')
+     }
+    }
+    remove(sheetRel)
+   }
+   remove(paths[i])
+  }
+  for(const def of workbook.querySelectorAll('definedName[localSheetId]')){
+   const id=+def.getAttribute('localSheetId')
+   if(id>pages)def.remove()
+   else if(id===pages&&def.getAttribute('name')==='_xlnm.Print_Area')def.textContent="'"+lastTitle+"'!$B$1:$AI$"+(1+55*Math.ceil(((maxNo-1)%10+1)/2))
+  }
+  workbook.querySelector('workbookView')?.setAttribute('activeTab',1)
+ }else for(let i=2;i<=pages;i++){
+  const clone=sheets[1].cloneNode(true),id='enPage'+i
+  clone.setAttribute('name',String(i));clone.setAttribute('sheetId',100+i)
+  clone.setAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','r:id',id)
+  sheets[1].parentNode.append(clone)
+  paths[i]='xl/worksheets/en'+i+'.xml'
+  const link=rel.querySelector('[Id="'+sheets[1].getAttribute('r:id')+'"]').cloneNode()
+  link.setAttribute('Id',id);link.setAttribute('Target','worksheets/en'+i+'.xml');rel.documentElement.append(link)
+  const type=manifest.querySelector('[PartName="/'+paths[1]+'"]').cloneNode()
+  type.setAttribute('PartName','/'+paths[i]);manifest.documentElement.append(type)
+  const area=workbook.querySelector('definedName[name="_xlnm.Print_Area"]')
+  if(area){const extra=area.cloneNode(true);extra.setAttribute('localSheetId',i);extra.textContent="'"+i+"'!$A$1:$AW$96";area.after(extra)}
+ }
+ write('[Content_Types].xml',manifest)
+ const energySource=!report?await read(paths[1]):null
+ for(let i=1;i<=pages;i++){
+  const doc=report?await read(paths[i]):energySource.cloneNode(true)
   const cells=new Map([...doc.getElementsByTagName('c')].map(c=>[c.getAttribute('r'),c]))
   if(!templateOnly)for(const c of cells.values())if(c.querySelector('f'))c.querySelector('v')?.remove()
   if(report){
    const starts=[4,22,59,77,114,132,169,187,224,242]
    const refs=new Set()
    for(const [j,n] of starts.entries()){
-    const r=byNo.get((i-1)*10+j+1)
+    const number=(i-1)*10+j+1,r=byNo.get(number)
+    if(number>maxNo)continue
+    if(!templateOnly){
+     value(cells.get('G'+n),number)
+     const grade=cells.get('G'+(n+8))
+     const f=node(doc,'f')
+     f.textContent=`IFERROR(VLOOKUP(VLOOKUP($G${n},'入力用'!$A$3:$J$${end},6,FALSE),'入力用'!$K$4:$L$8,2,FALSE),"")`
+     grade.replaceChildren(f);grade.removeAttribute('t')
+    }
     for(const [offset,col,key] of [[9,9,'発生機構'],[10,10,'運動形態']]){
      const ref='G'+(n+offset),c=cells.get(ref)
      if(!c||!cells.has('G'+n))mismatch()
@@ -238,16 +339,43 @@ async function makeWorkbook(file,data,report,photo){
    }
   }else if(!templateOnly){
    for(let n=5;n<=68;n++){
-    const record=data[n-5]
+    const number=(i-1)*64+n-4,record=byNo.get(number)
+    const row=doc.querySelector('row[r="'+n+'"]')
+    if(number>maxNo)row.setAttribute('hidden',1)
+    else row.removeAttribute('hidden')
+    if(cells.has('C'+n))value(cells.get('C'+n),record?.形状)
+    for(const col of ['O','P','Q','S','U','V','W','X','Y']){
+     const f=cells.get(col+n)?.querySelector('f')
+     const distance=['O','P','Q'].includes(col)?'':'R'+n+'="",R'+n+'=0,'
+     if(f?.textContent)f.textContent='IF(OR('+distance+'COUNT(INDIRECT("入力用!H"&($B'+n+'+2)))=0),"",'+f.textContent+')'
+    }
     for(const k of ['B','R','AA','AB','AC','AD','Z']){
      const c=cells.get(k+n)
      if(!c||c.querySelector('f'))continue
-     const raw=k==='B'?record?.石番号:k==='R'?record?.水平距離:null
+     const raw=k==='B'&&number<=maxNo?number:k==='R'?record?.水平距離:null
      value(c,raw?Number(raw):null)
     }
    }
   }
   if(report&&!templateOnly)await attachStonePhotos(book,paths[i],doc,byNo,i,photo)
+  if(report&&i===pages&&!templateOnly){
+   const count=(maxNo-1)%10+1,cut=1+55*Math.ceil(count/2)
+   for(const row of doc.querySelectorAll('row')){
+    const n=+row.getAttribute('r')
+    if(n>cut)row.remove()
+    else if(count%2&&n>=cut-35&&n<=cut-19)row.setAttribute('hidden',1)
+   }
+   const merges=doc.querySelector('mergeCells')
+   for(const c of [...merges.children])if(+c.getAttribute('ref').match(/\d+/)[0]>cut)c.remove()
+   merges.setAttribute('count',merges.children.length)
+   doc.querySelector('dimension')?.setAttribute('ref','B1:BF'+cut)
+   const breaks=doc.querySelector('rowBreaks')
+   if(breaks){
+    for(const b of [...breaks.children])if(+b.getAttribute('id')>=cut)b.remove()
+    if(!breaks.children.length)breaks.remove()
+    else for(const k of ['count','manualBreakCount'])breaks.setAttribute(k,breaks.children.length)
+   }
+  }
   write(paths[i],doc)
  }
  workbook.querySelector('calcPr')?.setAttribute('fullCalcOnLoad','1')
