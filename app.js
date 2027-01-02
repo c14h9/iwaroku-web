@@ -511,10 +511,10 @@ for(const mode of ['zip','single','csv'])$(mode).onclick=async()=>{
  const payload={files:[new File([blob],a.download,{type:'application/zip'})]}
  if(/iPhone|iPad|Android/.test(navigator.userAgent)){
  $('share').hidden=!navigator.canShare?.(payload)
- $('delivery').hidden=true
+
  $('filename').textContent=a.download+'　'+(blob.size/1048576).toFixed(2)+' MB'
  $('share').onclick=async()=>{try{await navigator.share(payload);$('sharebox').close()}catch(e){if(e.name!=='AbortError')alert('共有できません。端末への保存をお試しください。')}}
- $('download').onclick=()=>{download();$('delivery').hidden=false}
+ $('download').onclick=download
  $('sharebox').onclose=()=>{$('share').onclick=$('download').onclick=null}
  $('sharebox').showModal()
  }else download()
