@@ -165,3 +165,7 @@ main.mapping{max-width:1200px}
 #excelOptions,#projectExport{margin-bottom:12px}
 #excelOptions input{font-size:13px}
 #export{max-height:90dvh;overflow:auto}
+
+#materials>label{display:block;margin:12px 0}
+#materials input[type=file]{min-height:54px;border:1px dashed #518679;font-size:14px}
+#materialStatus{color:#103e39;white-space:pre-line;overflow-wrap:anywhere}

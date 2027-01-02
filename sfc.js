@@ -120,6 +120,6 @@ window.renderCadShapes=async(shapes,name,unit)=>{
  }
  const blob=await new Promise(ok=>c.toBlob(ok,'image/png'))
  if(!blob)fail('SFCの画像変換に失敗しました。')
- return {file:new File([blob],name.replace(/\.[^.]+$/,'.png'),{type:'image/png'}),unit,
+ return {shapes,extent:[left+margin,bottom,right,top-margin],file:new File([blob],name.replace(/\.[^.]+$/,'.png'),{type:'image/png'}),unit,
   coordinate:(x,y)=>[left+x/scale,top-y/scale],bounds:[left,top-c.height/scale,left+c.width/scale,top],width:c.width,height:c.height}
 }

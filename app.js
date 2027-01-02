@@ -191,6 +191,7 @@ async function openProject(name){
  $('setup').hidden=$('active').hidden=$('survey').hidden=document.querySelector('footer').hidden=true
  showFolders(name)
  $('project').hidden=false
+ resetMaterials(name)
  $('planStatus').textContent='平面図を確認中…'
  window.scrollTo(0,0)
  try{
@@ -427,11 +428,6 @@ function showExport(name,records,record=null){
  if(busy)return
  if(!record&&!records.some(filled))return alert('この現場には書き出せる調査記録がありません。')
  exportContext={site:name,rows:[...records],current:record}
- $('templateState').textContent=''
- io('pics','get','excel-templates-v1').then(pair=>{
-  $('excelOptions').open=!pair
-  $('templateState').textContent=pair?'登録済みのExcelひな形を使用します。':'初回はひな形を選んでから全件保存してください。'
- })
  $('single').hidden=!record
  $('total').textContent=name+'　'+records.filter(filled).length+' 件　 /　写真 '+records.reduce((n,r)=>n+r.pics.length,0)+' 枚'
  $('export').showModal()
@@ -442,7 +438,7 @@ function csv(data,keys){
  const quote=v=>{let s=String(v??'');if(/^[=+@-]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
  return '\ufeff'+[keys,...data.map(r=>keys.map(k=>r[k]))].map(a=>a.map(quote).join(',')).join('\r\n')
 }
-for(const mode of ['zip','single','csv','backup'])$(mode).onclick=async()=>{
+for(const mode of ['zip','single','csv'])$(mode).onclick=async()=>{
  if(busy)return
  if(!exportContext)return
  const {site,rows,current}=exportContext
@@ -458,23 +454,12 @@ for(const mode of ['zip','single','csv','backup'])$(mode).onclick=async()=>{
  const folder=site.replace(/[\\/:*?"<>|\x00-\x1F]/g,'_').replace(/[. ]+$/,'')||'現場'
  data=data.map(withChoices)
  const archive=new JSZip(),z=archive.folder(folder)
- if(mode==='zip'){
-  const pair=await getTemplates()
-
-  $('total').textContent='Excelを作成中…'
-  await addWorkbooks(z,data,pair.energy,pair.report,async id=>{
-   const blob=await io('pics','get',id)
-   if(!blob)throw Error('写真が見つかりません。')
-   return blob
-  })
-  await rememberTemplates(pair)
- }
- if(mode==='csv'||mode==='single'){
+ const points=surveyPoints(data)
+ z.file('落石位置.gpx',makeGpx(points))
  z.file('EN表_入力用.csv',csv(data,en))
  if(data.some(r=>r.水平距離))z.file('EN表_水平距離.csv',csv(data,['石番号','水平距離']))
  z.file('落石調査票_入力用.csv',csv(data,['現場名',...groups.base,'形状',...groups.location,...groups.size,'勾配','安定度','予防工',...groups.dimensions,'所見','発生機構','運動形態']))
- }
- z.folder('写真まとめ')
+ if(mode!=='csv')z.folder('写真まとめ')
  z.file('記録.json',JSON.stringify(data.map(({pics,...r})=>({...r,写真枚数:pics.length})),null,2))
  if(mode!=='csv')for(const r of data)for(const [i,id] of r.pics.entries()){
  const blob=await io('pics','get',id);if(!blob)throw Error('写真が見つかりません。')

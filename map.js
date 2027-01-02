@@ -278,6 +278,10 @@ drop.ondrop=async e=>{
 picker('importSite','siteFile',(file,id)=>loadPlan(file,id,null,false,true))
 const origins=[[33,129.5],[33,131],[36,132+10/60],[33,133.5],[36,134+20/60],[36,136],[36,137+10/60],[36,138.5],[36,139+50/60],[40,140+50/60],[44,140.25],[44,142.25],[44,144.25],[26,142],[26,127.5],[26,124],[26,131],[20,136],[26,154]]
 origins.forEach((_,i)=>$('crs').add(new Option('JGD2011 平面直角座標系 第'+(i+1)+'系（m）',i+1)))
+window.cadProjection=code=>{
+ const origin=origins[code-1]
+ return origin?'+proj=tmerc +lat_0='+origin[0]+' +lon_0='+origin[1]+' +k=0.9999 +ellps=GRS80 +units=m +no_defs':'EPSG:'+code
+}
 $('applyCad').onclick=async()=>{
  const file=cadFile,code=Number($('crs').value),name=project,id=++revision
  if(!file||!code)return $('cadStatus').textContent='座標系と図面ファイルを指定してください。'
@@ -287,8 +291,7 @@ $('applyCad').onclick=async()=>{
  const cad=await readCad(file),unit=specified||cad.unit
  if(!unit)throw Object.assign(Error(),{userMessage:'図面に単位の設定がありません。「図面の単位」でmまたはmmを指定してください。加工済み図面では元の座標への復元も必要です。'})
  if(id!==revision||name!==project)return
- const origin=origins[code-1]
- const def=origin?'+proj=tmerc +lat_0='+origin[0]+' +lon_0='+origin[1]+' +k=0.9999 +ellps=GRS80 +units=m +no_defs':'EPSG:'+code
+ const def=window.cadProjection(code)
  const convert=proj4(def,'EPSG:4326')
  await loadPlan(cad.file,id,(x,y)=>{
   let [east,north]=cad.coordinate(x,y).map(v=>v*unit)

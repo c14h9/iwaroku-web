@@ -23,7 +23,25 @@
 <button id="prepare">平面図の確認・位置合わせ</button>
 <p class="planNote">※地理院地図に平面図を反映させるための「現場用zip」を作成します</p></section>
 <section><h2>調査データ書き出し</h2><button id="projectExport" class="primary">調査データ書き出し</button>
-<p class="planNote">※iPhoneからデータを書き出し、PCへ転送</p></section></article>
+<p class="planNote">※iPhoneからデータを書き出し、PCへ転送</p></section>
+<section id="materials"><h2>基礎調査資料作成</h2>
+<p>会社PCで、実座標付きの平面図とiPhoneの調査ZIPを選んでください。ファイルは端末内で処理します。</p>
+<label>平面図（DWG・DXF・SFC）<input type="file" id="materialCad" accept=".dwg,.dxf,.sfc"></label>
+<label>調査データ（ZIP）<input type="file" id="materialZip" accept=".zip"></label>
+<label>図面の座標系<select id="materialCrs"></select></label>
+<label>図面の単位<select id="materialUnit"></select></label>
+<label>座標の並び<select id="materialAxis"></select></label>
+<p>図面の実座標を使用します。位置図での手動補正は適用しません。</p>
+<details id="excelOptions"><summary>Excelひな形の設定（初回のみ）</summary>
+<p>このブラウザで全現場に共通のひな形を保存します。ひな形ZIPまたはExcel 2冊を選んでください。</p>
+<label>ひな形ZIP<input type="file" id="templateZip" accept=".zip"></label>
+<label>EN表<input type="file" id="energyFile" accept=".xlsx"></label>
+<label>落石調査表<input type="file" id="reportFile" accept=".xlsx"></label>
+</details><p id="templateState" role="status"></p>
+<button id="makeMaterials" class="primary">作成</button>
+<p id="materialStatus" role="status"></p>
+<p>EN表・写真付き落石調査表・石番号入りの簡易平面図（DXF・PNG）をZIPに保存します。EN表の路面標高・水平距離・計算条件はExcelで確認してください。</p>
+</section></article>
 <article id="mapPanel" hidden>
 <section>
 <div id="viewer" hidden><button id="closeViewer">← 現場ページに戻る</button><h2 id="viewerName"></h2></div>
@@ -92,14 +110,7 @@
 <button id="returnToStone" class="primary" autofocus>この石の入力に戻る</button>
 <button id="continueStone" style="margin-top:10px">未入力のまま保存して次へ</button>
 </dialog>
-<dialog id="export"><h2>現場ごとの書き出し</h2><p id="total"></p><p>全件保存には、記録.json、写真まとめ、EN表、写真付き落石調査表が入ります。未入力の石は除きます。</p>
-<details id="excelOptions"><summary>Excelひな形の設定（初回のみ）</summary>
-<p>このブラウザで全現場に共通のひな形を保存します。ひな形ZIPまたはExcel 2冊を選んでください。</p>
-<label>ひな形ZIP<input type="file" id="templateZip" accept=".zip"></label>
-<label>EN表<input type="file" id="energyFile" accept=".xlsx"></label>
-<label>落石調査表<input type="file" id="reportFile" accept=".xlsx"></label>
-</details><p id="templateState" role="status"></p>
-<p>未記録の発生機構・運動形態には初期値を使います。EN表の路面標高・水平距離・計算条件はExcelで確認してください。</p>
-<button class="primary" id="zip">全件をZIP保存</button><button id="backup">記録と写真のみZIP保存</button><div class="row"><button id="single">この石だけZIP</button><button id="csv">全件・写真なし</button></div><p>記録はこのブラウザ内のみで保管します。試用データでお試しください。画面を閉じる前に書き出して内容をご確認ください。</p><button onclick="this.closest('dialog').close()">閉じる</button></dialog>
+<dialog id="export"><h2>現場ごとの書き出し</h2><p id="total"></p><p>全件保存には、記録.json、入力用CSV、写真まとめ、石番号付きGPXが入ります。GPS未取得の石はGPXに含まれません。未入力の石は除きます。</p>
+<button class="primary" id="zip">全件をZIP保存</button><div class="row"><button id="single">この石だけZIP</button><button id="csv">全件・写真なし</button></div><p>記録はこのブラウザ内のみで保管します。試用データでお試しください。画面を閉じる前に書き出して内容をご確認ください。</p><button onclick="this.closest('dialog').close()">閉じる</button></dialog>
 <dialog id="sharebox"><h2>ZIPの準備ができました</h2><p id="filename"></p><button id="share" class="primary">共有先を選ぶ</button><div class="row"><button id="download">端末に保存</button><button onclick="this.closest('dialog').close()">閉じる</button></div></dialog>
-<script src="jszip.min.js"></script><script src="leaflet.js"></script><script src="proj4.js"></script><script src="excel.js"></script><script src="app.js"></script><script src="dxf-parser.js"></script><script src="sfc.js"></script><script src="cad.js"></script><script src="map.js"></script></html>
+<script src="jszip.min.js"></script><script src="leaflet.js"></script><script src="proj4.js"></script><script src="excel.js"></script><script src="app.js"></script><script src="dxf-parser.js"></script><script src="sfc.js"></script><script src="cad.js"></script><script src="map.js"></script><script src="materials.js"></script></html>
