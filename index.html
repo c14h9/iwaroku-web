@@ -112,5 +112,10 @@
 </dialog>
 <dialog id="export"><h2>現場ごとの書き出し</h2><p id="total"></p><p>全件保存には、記録.json、入力用CSV、写真まとめ、石番号付きGPXが入ります。GPS未取得の石はGPXに含まれません。未入力の石は除きます。</p>
 <button class="primary" id="zip">全件をZIP保存</button><div class="row"><button id="single">この石だけZIP</button><button id="csv">全件・写真なし</button></div><p>記録はこのブラウザ内のみで保管します。試用データでお試しください。画面を閉じる前に書き出して内容をご確認ください。</p><button onclick="this.closest('dialog').close()">閉じる</button></dialog>
-<dialog id="sharebox"><h2>ZIPの準備ができました</h2><p id="filename"></p><button id="share" class="primary">共有先を選ぶ</button><div class="row"><button id="download">端末に保存</button><button onclick="this.closest('dialog').close()">閉じる</button></div></dialog>
+<dialog id="sharebox"><h2>ZIPの準備ができました</h2><p id="filename"></p><button id="share" class="primary">共有先を選ぶ</button><div class="row"><button id="download">端末に保存</button><button onclick="this.closest('dialog').close()">閉じる</button></div>
+<p>データ便で送る場合は、先に「端末に保存」を押してください。</p>
+<div id="delivery" hidden>
+<a href="https://datadeliver.net/" target="_blank" rel="noopener noreferrer">データ便を開く（手動送信） ↗</a>
+<p>保存したZIPを選択し、有効期限を7日間、パスワード・ダウンロード通知をなしに設定してください。アップロード後、ご自身のメールアドレスへURLを送信してください。</p>
+</div></dialog>
 <script src="jszip.min.js"></script><script src="leaflet.js"></script><script src="proj4.js"></script><script src="excel.js"></script><script src="app.js"></script><script src="dxf-parser.js"></script><script src="sfc.js"></script><script src="cad.js"></script><script src="map.js"></script><script src="materials.js"></script></html>

@@ -241,9 +241,44 @@ function start(name){
  if(rows.length)openRow(rows.at(-1));else create()
 }
 $('start').onclick=()=>start(selectedSite)
+// Only remove empty forms with known defaults. Preserve unknown legacy data.
+function emptyStone(r){
+ if(!Array.isArray(r.pics)||filled(r))return false
+ const defaults=['id','現場名','調査日','石番号','pics','発生機構','運動形態']
+ return Object.entries(r).every(([k,v])=>defaults.includes(k)||v==null||v===''||(k==='形状'&&v==='転石'))
+}
+function finishSurvey(name){
+ const ids=new Set(rows.filter(emptyStone).map(r=>r.id))
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction(['rows','pics'],'readwrite')
+  const store=tx.objectStore('rows'),read=store.getAll()
+  tx.onabort=()=>reject(tx.error)
+  // Recheck persisted records within the deletion transaction, including changes in other tabs.
+  read.onsuccess=()=>{
+   const keep=[]
+   for(const r of read.result){
+    if(r.現場名!==name)continue
+    if(ids.has(r.id)&&emptyStone(r))store.delete(r.id)
+    else keep.push(r)
+   }
+   tx.objectStore('pics').put(true,registrationPrefix+name)
+   tx.oncomplete=()=>resolve(keep)
+  }
+ })
+}
 $('end').onclick=async()=>{
- if(busy||!confirm('調査を終了して現場ページに戻りますか？ 記録は端末に残り、後から再開・書き出しできます。'))return
- if(await save())openProject(site)
+ if(busy||!current||!confirm('調査を終了して現場ページに戻りますか？ 石番号だけの未入力の石は自動で削除します。入力途中の記録は残ります。'))return
+ busy=true
+ const name=site,panels=[$('active'),$('survey'),document.querySelector('footer')]
+ panels.forEach(el=>el.inert=true)
+ try{
+  cancelVoice();resetGPS()
+  if(!emptyStone(current)&&!await save())return
+  const keep=await finishSurvey(name)
+  all=all.filter(r=>r.現場名!==name).concat(keep)
+  await openProject(name)
+ }catch{alert('調査を終了できませんでした。端末の保存状態を確認してください。')}
+ finally{busy=false;panels.forEach(el=>el.inert=false)}
 }
 function openRow(r){
  cancelVoice();resetGPS()
@@ -444,8 +479,8 @@ for(const mode of ['zip','single','csv'])$(mode).onclick=async()=>{
  const {site,rows,current}=exportContext
  if(mode==='single'&&!current)return
  let data=(mode==='single'?[current]:rows.filter(filled)).sort((a,b)=>a.石番号-b.石番号)
- if(!data.length)return alert('調査地点のみの記録は全件出力から除外します。個別に出力してください。')
- if(mode!=='single'&&data.length<rows.length&&!confirm('調査地点のみの記録を除いた'+data.length+'件を出力しますか？'))return
+ if(!data.length)return alert('書き出せる調査記録がありません。')
+ if(mode!=='single'&&data.length<rows.length&&!confirm('未入力の石を除き、調査記録'+data.length+'件を書き出しますか？'))return
  if(!data.every(r=>valid(r,rows)))return alert('石番号に重複または入力誤りがあります')
  busy=true
  $('export').oncancel=e=>e.preventDefault()
@@ -474,10 +509,12 @@ for(const mode of ['zip','single','csv'])$(mode).onclick=async()=>{
  }
  $('export').close();say('書き出し先をご確認ください')
  const payload={files:[new File([blob],a.download,{type:'application/zip'})]}
- if(navigator.canShare?.(payload)&&/iPhone|iPad|Android/.test(navigator.userAgent)){
+ if(/iPhone|iPad|Android/.test(navigator.userAgent)){
+ $('share').hidden=!navigator.canShare?.(payload)
+ $('delivery').hidden=true
  $('filename').textContent=a.download+'　'+(blob.size/1048576).toFixed(2)+' MB'
  $('share').onclick=async()=>{try{await navigator.share(payload);$('sharebox').close()}catch(e){if(e.name!=='AbortError')alert('共有できません。端末への保存をお試しください。')}}
- $('download').onclick=download
+ $('download').onclick=()=>{download();$('delivery').hidden=false}
  $('sharebox').onclose=()=>{$('share').onclick=$('download').onclick=null}
  $('sharebox').showModal()
  }else download()
