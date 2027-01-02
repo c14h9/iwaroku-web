@@ -33,21 +33,6 @@ async function rememberTemplates(pair){
  }catch{alert('ひな形を端末に保存できませんでした。次回も選択してください。')}
 }
 
-async function readSurveyZip(file,name){
- const zip=await JSZip.loadAsync(file)
- const entries=zip.file(/^(?:[^/]+\/)?記録\.json$/)
- if(entries.length!==1)throw Error('写真を含む岩録の調査ZIPを選択してください。')
- const records=JSON.parse(await entries[0].async('string'))
- if(!Array.isArray(records)||!records.length||records.some(r=>r.現場名!==name))throw Error('調査ZIPと現場名・フォルダが一致しません。')
- const prefix=entries[0].name.slice(0,-'記録.json'.length)
- for(const r of records){
-  if(!valid(r,records)||!Number.isInteger(r.写真枚数)||r.写真枚数<0||r.写真枚数>Object.keys(zip.files).length)throw Error('石番号または写真枚数を確認してください。')
-  r.pics=Array.from({length:r.写真枚数},(_,i)=>zip.file(prefix+'写真まとめ/'+r.石番号+'-'+(i+1)+'.jpg'))
-  if(r.pics.includes(null))throw Error('石番号 '+r.石番号+' の写真が不足しています。写真付きの調査ZIPを選んでください。')
- }
- return {records}
-}
-
 async function attachStonePhotos(book,path,sheet,records,page,photo){
  const parse=s=>new DOMParser().parseFromString(s,'application/xml')
  const serialize=d=>new XMLSerializer().serializeToString(d)

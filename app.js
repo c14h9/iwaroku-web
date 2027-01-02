@@ -258,12 +258,52 @@ function openRow(r){
  gallery();window.scrollTo(0,0)
 }
 function create(){
- const n=Math.max(0,...rows.map(r=>valid(r)?+r.石番号:0))+1
+ const numbered=new Map(rows.map(r=>[Number(r.石番号),r]))
+ let n=1
+ while(numbered.has(n)&&filled(numbered.get(n)))n++
+ // Reuse the blank form left behind when an earlier stone was reopened.
+ if(numbered.has(n))return openRow(numbered.get(n))
  const r={発生機構:mechanisms[0],運動形態:motions[1],id:crypto.randomUUID(),石番号:String(n),調査日:today(),現場名:site,形状:'転石',pics:[]}
  all.push(r);rows.push(r);openRow(r);save()
 }
 function filled(r){return (r.発生機構&&r.発生機構!==mechanismFor(r))||(r.運動形態&&r.運動形態!==motions[1])||r.pics.length||r.形状==='浮石'||r.安定度||fields.slice(1).some(k=>r[k])||r.旧形状||r.石種||r.周辺状況||r.水平距離||r.路面||r.落石高さ}
-$('next').onclick=async()=>{if(busy||!valid(current))return say('処理中または石番号に誤りがあります');if(!filled(current))return say('写真、寸法、位置、所見のいずれかを入力してください');busy=true;try{if(await save())create()}finally{busy=false}}
+function missingFields(r){
+ const empty=k=>!String(r[k]??'').trim()
+ const missing=[]
+ const gps=groups.location.filter(empty)
+ if(gps.length)missing.push(['GPS情報（'+gps.join('・')+'）',gps[0]])
+ if(!r.pics.length)missing.push(['写真','shoot'])
+ for(const k of [...groups.size,'勾配','安定度'])if(empty(k))missing.push([k,k==='安定度'?'grades':k])
+ return missing
+}
+async function advanceStone(){
+ if(busy||!current)return
+ if(!valid(current))return say('石番号の重複または入力誤りを確認してください')
+ const stone=current
+ busy=true
+ try{if(await save()&&current===stone&&filled(stone))create()}finally{busy=false}
+}
+$('next').onclick=()=>{
+ if(busy||!current)return
+ if(!valid(current))return say('石番号の重複または入力誤りを確認してください')
+ const missing=missingFields(current)
+ if(!missing.length)return advanceStone()
+ $('missingTitle').textContent='石番号 '+current.石番号+' の未入力項目'
+ $('missingList').replaceChildren(...missing.map(([label])=>{
+  const item=document.createElement('li');item.textContent=label;return item
+ }))
+ $('continueStone').hidden=!filled(current)
+ $('missingDialog').showModal()
+}
+$('returnToStone').onclick=()=>{
+ $('missingDialog').close()
+ const first=missingFields(current)[0]
+ if(first)$(first[1]).scrollIntoView({block:'center'})
+}
+$('continueStone').onclick=()=>{
+ $('missingDialog').close()
+ return advanceStone()
+}
 $('show').onclick=()=>{
  if(busy)return
  $('list').replaceChildren()
@@ -383,11 +423,10 @@ $('snap').onclick=async()=>{
  finally{busy=$('snap').disabled=$('done').disabled=false}
 }
 let exportContext
-function showExport(name,records,record=null,source=null){
+function showExport(name,records,record=null){
  if(busy)return
  if(!record&&!records.some(filled))return alert('この現場には書き出せる調査記録がありません。')
- exportContext={site:name,rows:[...records],current:record,source}
- $('csv').hidden=$('backup').hidden=!!source
+ exportContext={site:name,rows:[...records],current:record}
  $('templateState').textContent=''
  io('pics','get','excel-templates-v1').then(pair=>{
   $('excelOptions').open=!pair
@@ -399,15 +438,6 @@ function showExport(name,records,record=null,source=null){
 }
 $('out').onclick=()=>showExport(site,rows,current)
 $('projectExport').onclick=()=>showExport(selectedSite,all.filter(r=>r.現場名===selectedSite))
-$('surveyZip').onchange=async e=>{
- const file=e.target.files[0],name=selectedSite
- e.target.value=''
- if(!file||busy)return
- try{
-  const source=await readSurveyZip(file,name)
-  if(selectedSite===name)showExport(name,source.records,null,source)
- }catch(err){alert(err.message)}
-}
 function csv(data,keys){
  const quote=v=>{let s=String(v??'');if(/^[=+@-]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
  return '\ufeff'+[keys,...data.map(r=>keys.map(k=>r[k]))].map(a=>a.map(quote).join(',')).join('\r\n')
@@ -415,9 +445,9 @@ function csv(data,keys){
 for(const mode of ['zip','single','csv','backup'])$(mode).onclick=async()=>{
  if(busy)return
  if(!exportContext)return
- const {site,rows,current,source}=exportContext
+ const {site,rows,current}=exportContext
  if(mode==='single'&&!current)return
- let data=(mode==='single'?[current]:rows.filter(r=>source||filled(r))).sort((a,b)=>a.石番号-b.石番号)
+ let data=(mode==='single'?[current]:rows.filter(filled)).sort((a,b)=>a.石番号-b.石番号)
  if(!data.length)return alert('調査地点のみの記録は全件出力から除外します。個別に出力してください。')
  if(mode!=='single'&&data.length<rows.length&&!confirm('調査地点のみの記録を除いた'+data.length+'件を出力しますか？'))return
  if(!data.every(r=>valid(r,rows)))return alert('石番号に重複または入力誤りがあります')
@@ -433,7 +463,7 @@ for(const mode of ['zip','single','csv','backup'])$(mode).onclick=async()=>{
 
   $('total').textContent='Excelを作成中…'
   await addWorkbooks(z,data,pair.energy,pair.report,async id=>{
-   const blob=source?await id.async('blob'):await io('pics','get',id)
+   const blob=await io('pics','get',id)
    if(!blob)throw Error('写真が見つかりません。')
    return blob
   })
@@ -447,7 +477,7 @@ for(const mode of ['zip','single','csv','backup'])$(mode).onclick=async()=>{
  z.folder('写真まとめ')
  z.file('記録.json',JSON.stringify(data.map(({pics,...r})=>({...r,写真枚数:pics.length})),null,2))
  if(mode!=='csv')for(const r of data)for(const [i,id] of r.pics.entries()){
- const blob=source?await id.async('blob'):await io('pics','get',id);if(!blob)throw Error('写真が見つかりません。')
+ const blob=await io('pics','get',id);if(!blob)throw Error('写真が見つかりません。')
  z.file('写真まとめ/'+r.石番号+'-'+(i+1)+'.jpg',await blob.arrayBuffer())
  }
  const a=document.createElement('a')

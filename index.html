@@ -23,7 +23,7 @@
 <button id="prepare">平面図の確認・位置合わせ</button>
 <p class="planNote">※地理院地図に平面図を反映させるための「現場用zip」を作成します</p></section>
 <section><h2>調査データ書き出し</h2><button id="projectExport" class="primary">調査データ書き出し</button>
-<label class="btn" for="surveyZip">調査ZIPからExcelを作成</label><input id="surveyZip" type="file" hidden accept=".zip"></section></article>
+<p class="planNote">※iPhoneからデータを書き出し、PCへ転送</p></section></article>
 <article id="mapPanel" hidden>
 <section>
 <div id="viewer" hidden><button id="closeViewer">← 現場ページに戻る</button><h2 id="viewerName"></h2></div>
@@ -87,6 +87,11 @@
 <form id="folderForm"><label>サブフォルダ名<input id="folderName" required></label>
 <div class="row"><button type="button" id="cancelFolder">キャンセル</button><button class="primary" id="addFolder">作成</button></div></form></dialog>
 <dialog id="preview"><img alt="写真"><div class="row"><button id="remove">この写真を削除</button><button onclick="this.closest('dialog').close()">閉じる</button></div></dialog>
+<dialog id="missingDialog" role="alertdialog" aria-labelledby="missingTitle" aria-describedby="missingList">
+<h2 id="missingTitle"></h2><ul id="missingList"></ul>
+<button id="returnToStone" class="primary" autofocus>この石の入力に戻る</button>
+<button id="continueStone" style="margin-top:10px">未入力のまま保存して次へ</button>
+</dialog>
 <dialog id="export"><h2>現場ごとの書き出し</h2><p id="total"></p><p>全件保存には、記録.json、写真まとめ、EN表、写真付き落石調査表が入ります。未入力の石は除きます。</p>
 <details id="excelOptions"><summary>Excelひな形の設定（初回のみ）</summary>
 <p>このブラウザで全現場に共通のひな形を保存します。ひな形ZIPまたはExcel 2冊を選んでください。</p>
